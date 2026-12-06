@@ -1,0 +1,1 @@
+three.js (threejs.org) and PeerJS (peerjs.com) are included under the MIT License.

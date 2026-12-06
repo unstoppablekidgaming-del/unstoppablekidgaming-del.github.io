@@ -1,0 +1,27 @@
+name: Build IsleCraft Quest app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android-islecraft/**', '.github/workflows/build-islecraft-apk.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build unsigned release APK
+        working-directory: android-islecraft
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: islecraft-unsigned
+          path: android-islecraft/app/build/outputs/apk/release/*.apk
+      - name: Save unsigned APK to the apk-build-islecraft branch
+        run: |
+          mkdir /tmp/out && cp android-islecraft/app/build/outputs/apk/release/*.apk /tmp/out/islecraft-unsigned.apk
+          cd /tmp/out && git init -q -b apk-build-islecraft && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "unsigned build ${GITHUB_SHA}" \
+            && git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" apk-build-islecraft
