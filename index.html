@@ -8689,8 +8689,15 @@ function start() {
   teleport(SPAWN[0], SPAWN[1], 0);
   started = true;
   // Quest app (immersive PWA): go straight into VR, the app icon tap counts as the user action
-  if (window.getDigitalGoodsService !== undefined && !DESKTOP) {
-    const goVR = () => { try { sc.enterVR(); } catch (e) { console.warn('auto enter VR failed', e); } };
+  const inQuestApp = window.getDigitalGoodsService !== undefined
+    || (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches))
+    || document.referrer.startsWith('android-app://');
+  if (inQuestApp && !DESKTOP) {
+    let tries = 0;
+    const goVR = () => {
+      if (sc.is('vr-mode') || tries++ > 20) return;
+      Promise.resolve().then(() => sc.enterVR()).catch(e => { console.warn('auto enter VR failed', e); setTimeout(goVR, 500); });
+    };
     if (sc.renderStarted) goVR(); else sc.addEventListener('renderstart', goVR, { once: true });
   }
   // nothing in the lobby or the shop is ever skipped for being "off screen": a wrong guess at the edge of the
