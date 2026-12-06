@@ -105,6 +105,13 @@
       <button id="devLock" class="alt2">Lock developer mode</button></div>
   </div>
   <div id="setup">
+    <div id="acctBox" style="background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;margin-bottom:8px">
+      <div id="acctIn"><b>Account</b> <span style="opacity:.8">(log in to keep your stuff on every device)</span>
+        <input id="acctUser" maxlength="14" placeholder="username" autocomplete="username" style="margin-top:6px">
+        <input id="acctPass" type="password" maxlength="40" placeholder="password (6 or more letters)" autocomplete="current-password">
+        <div style="display:flex;gap:6px"><button id="loginBtn" style="flex:1">Log in</button><button id="signupBtn" class="alt" style="flex:1">Create account</button></div></div>
+      <div id="acctOut" style="display:none"><b>Logged in as <span id="acctWho"></span></b> <button id="logoutBtn" class="alt2" style="width:auto;padding:4px 12px;margin-left:8px">Log out</button></div>
+      <div id="acctMsg" style="font-size:13px;opacity:.85;margin-top:4px"></div></div>
     <label>Your name</label><input id="name" maxlength="14">
     <label>Game mode</label>
     <select id="gmode"><option value="survival">Survival: mine, collect, craft, survive</option><option value="creative">Creative: every block, no damage, fly on desktop</option></select>
@@ -113,7 +120,7 @@
     <select id="wtype"><option value="normal">Normal island</option><option value="mountains">Big mountains</option><option value="islands">Many small islands</option><option value="flat">Flat (great for building)</option></select>
     <label>Difficulty</label>
     <select id="wdiff"><option value="peaceful">Peaceful: no monsters</option><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
-    <label>Room code (leave empty to play solo)</label><input id="room" maxlength="16" placeholder="e.g. island42">
+    <label>Room code (leave empty to play solo). Every room code is its own world that stays saved.</label><input id="room" maxlength="16" placeholder="e.g. island42">
     <label>World</label><div id="slots"></div>
     <button id="contBtn" style="display:none">Play World</button>
     <button id="homeVrBtn" style="display:none;background:#2f6f9f">Enter VR (home screen)</button>
@@ -3141,20 +3148,20 @@ function joinAsClient(hostId){
       const c=p.connect(hostId,{reliable:true,serialization:'json'});
       let init=null,got=0;
       c.on('open',()=>send(c,{t:'hello',n:myName,v:5}));
-      c.on('data',d=>{
+      c.on('data',d=>{net.lastHost=performance.now();
         if(d.t==='init'){init=d;if(!d.parts)finish();}
         else if(d.t==='initPart'&&init){for(const v of d.e)init.edits.push(v);if(++got>=init.parts)finish();}
         else if(init&&done)onClientData(d);});
-      const finish=()=>{if(done)return;done=true;clearTimeout(to);net.mode='client';net.peer=p;net.host=c;
+      const finish=()=>{if(done)return;done=true;clearTimeout(to);net.mode='client';net.peer=p;net.host=c;net.lastHost=performance.now();
         status('Joined! Loading the world...');resolve(init);};
-      c.on('close',()=>{if(!done){fail('The host closed the connection.');return;}flash('Disconnected from the host. Go back to the title screen to rejoin.',10000);net.mode='solo';for(const id of [...remote.keys()])removeRemote(id);});
+      c.on('close',()=>{if(!done){fail('The host closed the connection.');return;}if(net.host!==c)return;if(curRoom&&mode!=='menu'){onHostLost();return;}flash('Disconnected from the host. Go back to the title screen to rejoin.',10000);net.mode='solo';for(const id of [...remote.keys()])removeRemote(id);});
       c.on('error',()=>fail('Could not connect to the host.'));});
     p.on('error',e=>fail(e.type==='peer-unavailable'?'The room host is not there any more.':'Network error: '+e.type));
   });
 }
 function onHostData(conn,d){const id=conn.peer;
   switch(d.t){
-    case 'hello':{const e=[];for(const [i,v] of hostEdits)e.push(i,v&255,v>>8);const PART=15000;const parts=e.length>PART?Math.ceil(e.length/PART):0;send(conn,{t:'init',seed:seedCur,edits:parts?[]:e,parts,time:gameTime,won,dim,home:riftHome,cd:colossusDone?1:0,ws:WS,spawn:[spawn.x,spawn.y,spawn.z]});for(let k=0;k<parts;k++)send(conn,{t:'initPart',e:e.slice(k*PART,(k+1)*PART)});if(rainOn)send(conn,{t:'m',tm:gameTime,w:rainOn,l:[]});flash((d.n||'Someone')+' joined!');break;}
+    case 'hello':{const nm=String(d.n||'Player').slice(0,14);netNames.set(id,nm);const e=[];for(const [i,v] of hostEdits)e.push(i,v&255,v>>8);const PART=15000;const parts=e.length>PART?Math.ceil(e.length/PART):0;send(conn,{t:'init',seed:seedCur,edits:parts?[]:e,parts,time:gameTime,won,dim,home:riftHome,cd:colossusDone?1:0,ws:WS,spawn:[spawn.x,spawn.y,spawn.z],me:curRoom?roomPlayers.get(nm)||null:null});for(let k=0;k<parts;k++)send(conn,{t:'initPart',e:e.slice(k*PART,(k+1)*PART)});if(curRoom)send(conn,{t:'bk',s:roomObj(false)});if(rainOn)send(conn,{t:'m',tm:gameTime,w:rainOn,l:[]});flash((d.n||'Someone')+' joined!');break;}
     case 'p':d.id=id;updateRemote(id,d);broadcast(d,id);break;
     case 'e':hostEdit(d.x,d.y,d.z,d.b,d.m||0,id,d.ig);break;
     case 'hit':damageMob(d.id,d.d,d.kx,d.kz,id);break;
@@ -3178,6 +3185,7 @@ function onHostData(conn,d){const id=conn.peer;
     case 'unride':{const h=d.h,r=remote.get(id);if(h&&r&&typeof h.x==='number'&&h.owner===r.name)addMob('horse',+h.x,+h.y,+h.z,{vr:h.vr|0,owner:h.owner,saddle:1,hp:Math.min(24,+h.hp||24),ry:+h.ry||0,harm:(h.harm|0)&3});break;}
     case 'ar':broadcast(d,id);spawnArrow(new V3(...d.p),new V3(...d.v),false,d.k==='snow'?id:undefined,1,d.k==='snow'||d.k==='fw'?d.k:undefined);break;
     case 'sleep':sleepNight();break;
+    case 'pst':{const nm=netNames.get(id);if(nm&&d.s&&typeof d.s==='object')roomPlayers.set(nm,d.s);break;}
     case 'fw':{const m=d.m;if(!m||!/^tp[qyn]$/.test(m.t))break;const mm={t:m.t,p:m.p,from:id};if(d.to===net.myId)onTp(id,mm);else send(net.conns.get(d.to),mm);break;}
   }}
 function onClientData(d){
@@ -3204,6 +3212,7 @@ function onClientData(d){
     case 'dimE':for(let i=0;i<d.e.length;i+=3){const v=d.e[i+1]|(d.e[i+2]<<8);hostEdits.set(d.e[i],v);const [x,y,z]=unIdx(d.e[i]);if(chunkOf(x,z))setLocal(x,y,z,d.e[i+1],d.e[i+2]);}break;
     case 'win':doWin();break;
     case 'tpq':case 'tpy':case 'tpn':onTp(d.from,d);break;
+    case 'bk':if(d.s&&curRoom){mig.bk=d.s;const o=Object.assign({},d.s,{edits:editsArr()});o.players=Object.assign({},o.players||{});o.players[myName]=myPState();try{localStorage.setItem(roomKey(curRoom),JSON.stringify(o));}catch(e){}}break;
   }}
 
 // ================= EDITS =================
@@ -5334,26 +5343,128 @@ function updateWrist(){const lh=hands.find(h=>h.side==='left'&&h.src);
   wrist.position.copy(lh.mesh.position).add(new V3(0,0.055,0.2).applyQuaternion(q));
   wrist.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2.4,0,0)));}
 
+// ================= 5.7: ACCOUNTS, CLOUD SAVES AND ROOM WORLDS =================
+// Log in with a username and password (Firebase). Your worlds, achievements, look and name are kept online
+// so you can log in on any device. Every room code is its own world, like a server: it is saved online and on
+// every player's device, and if the host leaves, the next player takes over so the room keeps going.
+const FB=Object.assign({apiKey:'AIzaSyAVu_hPrOp638ex_iG77Ck6qq7VXu5gusw',databaseURL:'https://islecraft-95d19-default-rtdb.firebaseio.com',authURL:'https://identitytoolkit.googleapis.com/v1',tokenURL:'https://securetoken.googleapis.com/v1'},window.ISLECRAFT_FB||{});
+const acct={user:null,uid:null,refresh:null,token:null,exp:0,busy:false,msg:'',pushAt:0,pushing:null};
+try{const a=JSON.parse(localStorage.getItem('icvr_acct')||'null');if(a&&a.uid){acct.user=a.user;acct.uid=a.uid;acct.refresh=a.refresh;}}catch(e){}
+const cloudOn=()=>!!(FB.apiKey&&FB.databaseURL);
+const cleanUser=u=>String(u||'').toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,14);
+const userEmail=u=>cleanUser(u)+'@players.islecraft.game';
+function fbErr(j){const m=(j&&j.error&&j.error.message)||'';return m.includes('EMAIL_EXISTS')?'That username is taken.':/INVALID|NOT_FOUND/.test(m)?'Wrong username or password.':m.includes('WEAK_PASSWORD')?'The password needs 6 or more letters.':m.includes('TOO_MANY')?'Too many tries. Wait a minute.':m.includes('OPERATION_NOT_ALLOWED')?'Logins are not switched on yet.':'Login problem: '+(m||'no connection');}
+async function fbAuth(kind,user,pass){
+  user=cleanUser(user);if(user.length<3)throw 'Usernames need 3 or more letters or numbers.';if(String(pass).length<6)throw 'The password needs 6 or more letters.';
+  if(!cloudOn())throw 'Accounts are not set up yet.';
+  let r,j;try{r=await fetch(FB.authURL+'/accounts:'+kind+'?key='+FB.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:userEmail(user),password:pass,returnSecureToken:true})});j=await r.json();}catch(e){throw 'No internet connection.';}
+  if(!r.ok)throw fbErr(j);
+  acct.user=user;acct.uid=j.localId;acct.refresh=j.refreshToken;acct.token=j.idToken;acct.exp=Date.now()+((+j.expiresIn||3600)-60)*1000;
+  try{localStorage.setItem('icvr_acct',JSON.stringify({user,uid:acct.uid,refresh:acct.refresh}));}catch(e){}}
+async function fbToken(){if(!acct.refresh||!cloudOn())return null;if(acct.token&&Date.now()<acct.exp)return acct.token;
+  try{const r=await fetch(FB.tokenURL+'/token?key='+FB.apiKey,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(acct.refresh)});
+    const j=await r.json();if(!r.ok){if(/TOKEN_EXPIRED|INVALID_REFRESH|USER_NOT_FOUND|USER_DISABLED/.test((j.error&&j.error.message)||'')){logout();}return null;}
+    acct.token=j.id_token;acct.exp=Date.now()+((+j.expires_in||3600)-60)*1000;return acct.token;}catch(e){return null;}}
+async function dbGet(path){const t=await fbToken();if(!t)return null;const r=await fetch(FB.databaseURL.replace(/\/$/,'')+'/'+path+'.json?auth='+t);if(!r.ok)throw 'cloud '+r.status;return r.json();}
+async function dbPut(path,val){const t=await fbToken();if(!t)return false;const r=await fetch(FB.databaseURL.replace(/\/$/,'')+'/'+path+'.json?auth='+t,{method:'PUT',body:JSON.stringify(val)});if(!r.ok)throw 'cloud '+r.status;return true;}
+async function gz(str){const cs=new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));const b=new Uint8Array(await new Response(cs).arrayBuffer());let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(o);}
+async function ungz(b64){const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}
+function logout(){acct.user=acct.uid=acct.refresh=acct.token=null;try{localStorage.removeItem('icvr_acct');}catch(e){}acctUI();}
+// what an account carries: every IsleCraft key on this device except the login itself and room copies
+const acctKeyOk=k=>k.startsWith('icvr_')&&k!=='icvr_acct'&&k!=='icvr_sync'&&!k.startsWith('icvr_room_');
+const isSaveKey=k=>k.startsWith('icvr_save');
+function keyAt(v){try{return JSON.parse(v).at||0;}catch(e){return 0;}}
+async function pushAccount(force){if(!acct.uid||!cloudOn())return;const now=Date.now();if(!force&&now-acct.pushAt<300000)return;acct.pushAt=now;
+  if(acct.pushing)return acct.pushing;
+  acct.pushing=(async()=>{try{const keys={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(acctKeyOk(k))keys[k]=localStorage.getItem(k);}
+    await dbPut('users/'+acct.uid+'/save',{at:now,gz:await gz(JSON.stringify(keys))});localStorage.setItem('icvr_sync',String(now));}catch(e){console.warn('account push',e);}finally{acct.pushing=null;}})();return acct.pushing;}
+async function pullAccount(){if(!acct.uid||!cloudOn())return false;let got;try{got=await dbGet('users/'+acct.uid+'/save');}catch(e){console.warn('account pull',e);return false;}
+  if(!got||!got.gz)return false;let keys;try{keys=JSON.parse(await ungz(got.gz));}catch(e){return false;}
+  const lastSync=+(localStorage.getItem('icvr_sync')||0);let changed=false;
+  for(const k in keys){if(!acctKeyOk(k))continue;const loc=localStorage.getItem(k);if(loc===keys[k])continue;
+    const take=isSaveKey(k)?(!loc||keyAt(keys[k])>keyAt(loc)):(got.at>lastSync||loc===null);
+    if(take){try{localStorage.setItem(k,keys[k]);changed=true;}catch(e){}}}
+  try{localStorage.setItem('icvr_sync',String(Math.max(lastSync,got.at)));}catch(e){}
+  if(changed){try{const s=+localStorage.getItem('icvr_slot');if(s>=0&&s<3)saveSlot=s;}catch(e){}drawSlots();uiDirty=true;}
+  return changed;}
+async function doLogin(kind,user,pass){if(acct.busy)return;acct.busy=true;acct.msg=kind==='signUp'?'Making your account...':'Logging in...';acctUI();
+  try{await fbAuth(kind,user,pass);setField('name',acct.user);try{localStorage.setItem('icvr_name',acct.user);}catch(e){}
+    acct.msg='Loading your stuff...';acctUI();await pullAccount();if(kind==='signUp')await pushAccount(true);acct.msg='Logged in as '+acct.user+'. Your stuff saves online.';}
+  catch(e){acct.msg=String(e);}acct.busy=false;acctUI();uiDirty=true;}
+function acctUI(){const on=!!acct.user;const b=$('acctBox');if(!b)return;$('acctIn').style.display=on?'none':'block';$('acctOut').style.display=on?'block':'none';
+  $('acctWho').textContent=on?acct.user:'';$('acctMsg').textContent=acct.msg||(cloudOn()?'':'Accounts are being set up. You can still play.');
+  $('name').disabled=on;if(on)setField('name',acct.user);uiDirty=true;}
+// ---- room worlds
+let curRoom='';const roomPlayers=new Map();const netNames=new Map();
+const roomKey=r=>'icvr_room_'+r;
+function myPState(){const hp=mode==='vr'?rig.position:pl;return {inv,off:offh[0],armor,xp:[xpL,xpP],health,hunger,sat,dim,pos:[Math.round(hp.x*10)/10,Math.round(hp.y*10)/10,Math.round(hp.z*10)/10]};}
+const PFIELDS=['inv','off','armor','xp','health','hunger','sat','pos','boat','cart'];
+function roomObj(full){const o=worldObj();for(const k of PFIELDS)delete o[k];if(!full)delete o.edits;
+  const pl2={};for(const [n,v] of roomPlayers)pl2[n]=v;pl2[myName]=myPState();o.players=pl2;o.room=curRoom;return o;}
+function sendPState(){if(net.mode==='client'&&net.host)send(net.host,{t:'pst',s:myPState()});}
+function editsArr(){const e=[];for(const [i,v] of hostEdits)e.push(i,v);return e;}
+function storeRoomLocal(o){try{localStorage.setItem(roomKey(curRoom),JSON.stringify(o));}catch(e){console.warn('room copy did not fit',e);}}
+let roomPushAt=0;
+async function pushRoom(o,force){if(!acct.uid||!cloudOn()||!curRoom)return;const now=Date.now();if(!force&&now-roomPushAt<120000)return;roomPushAt=now;
+  try{await dbPut('rooms/'+curRoom,{at:o.at,by:myName,gz:await gz(JSON.stringify(o))});}catch(e){console.warn('room push',e);}}
+function saveRoom(force){const o=roomObj(true);storeRoomLocal(o);return pushRoom(o,force);}
+async function loadRoomSave(room){let loc=null;try{loc=JSON.parse(localStorage.getItem(roomKey(room))||'null');}catch(e){}
+  let cl=null;if(acct.uid&&cloudOn()){try{status('Checking the room online...');const g=await dbGet('rooms/'+room);if(g&&g.gz&&(!loc||g.at>(loc.at||0)))cl=JSON.parse(await ungz(g.gz));}catch(e){console.warn('room pull',e);}}
+  return cl||loc;}
+// pick this player's stuff out of a room world
+function roomMe(sv,name){const me=sv.players&&sv.players[name];
+  Object.assign(sv,me?{inv:me.inv||[],off:me.off||null,armor:me.armor||[],xp:me.xp||null,health:me.health||20,hunger:me.hunger??20,sat:me.sat??5,pos:((me.dim|0)===(sv.dim|0))?me.pos:null}:{inv:[],off:null,armor:[],xp:null,health:20,hunger:20,sat:5,pos:null});
+  return !!me;}
+function applyPState(me){if(!me)return;for(let i=0;i<36;i++)inv[i]=(me.inv||[])[i]||null;offh[0]=me.off||null;for(let k=0;k<4;k++)armor[k]=(me.armor||[])[k]||null;
+  if(me.xp){xpL=me.xp[0]|0;xpP=me.xp[1]||0;}health=me.health||20;hunger=me.hunger??20;sat=me.sat??5;hudDirty=true;}
+// ---- host leaves: the next player takes over so the room keeps going
+const mig={on:false,tries:0,bk:null};
+function onHostLost(){if(mig.on||!curRoom)return;mig.on=true;mig.tries=0;
+  const others=[...remote.keys()];const order=[net.myId,...others].sort();const rank=Math.max(0,order.indexOf(net.myId));
+  try{net.host&&net.host.close();}catch(e){}try{net.peer&&net.peer.destroy();}catch(e){}net.peer=null;net.host=null;net.mode='solo';
+  for(const id of others)removeRemote(id);
+  // keep a copy of the room world right now
+  if(mig.bk){const o=Object.assign({},mig.bk,{at:Date.now(),edits:editsArr()});o.players=Object.assign({},o.players||{});o.players[myName]=myPState();try{localStorage.setItem(roomKey(curRoom),JSON.stringify(o));}catch(e){}}
+  flash('The host left. Keeping the room going...',6000);hudDirty=true;
+  setTimeout(migrateStep,1500+rank*3000);}
+function migrateStep(){if(!mig.on)return;const hostId=NET_PREFIX+curRoom;mig.tries++;
+  tryHost(hostId,curRoom).then(()=>{mig.on=false;becomeHost();}).catch(e=>{
+    const again=()=>{if(mig.tries<25)setTimeout(migrateStep,3000);else{mig.on=false;flash('Could not reach the room. Your world copy is saved.',8000);}};
+    if(e==='taken')joinAsClient(hostId).then(init=>{mig.on=false;rejoinApply(init);}).catch(again);else again();});}
+function becomeHost(){const b=mig.bk;roomPlayers.clear();
+  if(b){if(b.players)for(const n in b.players)if(n!==myName)roomPlayers.set(n,b.players[n]);
+    for(const [i,items] of b.chests||[])chests.set(i,items);for(const [i,f] of b.furn||[])if(!furnaces.has(i))furnaces.set(i,{s:f.s,burn:f.burn,burnMax:f.burnMax,cook:f.cook});
+    if(b.dims){for(const k in DIMS)delete DIMS[k];Object.assign(DIMS,b.dims);}sovDone=!!b.sd;}
+  status('You are hosting room "'+curRoom+'"');flash('You are now the host of room "'+curRoom+'". Friends rejoin by themselves.',6000);saveRoom(true);hudDirty=true;}
+function rejoinApply(init){const seen=new Set();
+  for(let i=0;i<init.edits.length;i+=3){const k=init.edits[i],v=init.edits[i+1]|(init.edits[i+2]<<8);seen.add(k);if(hostEdits.get(k)!==v){hostEdits.set(k,v);const [x,y,z]=unIdx(k);if(chunkOf(x,z))setLocal(x,y,z,v&255,v>>8);}}
+  gameTime=init.time;flash('Back in room "'+curRoom+'"',4000);status('Joined room "'+curRoom+'"!');hudDirty=true;}
+
 // ================= SAVE / LOAD =================
 let saveSlot=0;try{saveSlot=Math.max(0,Math.min(2,+localStorage.getItem('icvr_slot')||0));}catch(e){}
 const slotKey=n=>'icvr_save4'+(n?'_'+n:'');
-function saveGame(){if(!isHost()||mode==='menu')return;try{
+function saveGame(force){if(mode==='menu')return;
+  if(curRoom){if(net.mode==='client'){sendPState();if(force&&mig.bk){const o=Object.assign({},mig.bk,{at:Date.now(),edits:editsArr()});o.players=Object.assign({},o.players||{});o.players[myName]=myPState();try{localStorage.setItem(roomKey(curRoom),JSON.stringify(o));}catch(e){}}return;}if(mig.on)return;return saveRoom(force);}
+  if(!isHost())return;try{localStorage.setItem(slotKey(saveSlot),JSON.stringify(worldObj()));}catch(err){console.warn('save failed',err);}return pushAccount(force);}
+function worldObj(){
   const e=[];for(const [i,v] of hostEdits)e.push(i,v);const c=[];for(const [i,items] of chests)c.push([i,items]);
   const hp=mode==='vr'?rig.position:pl;
-  localStorage.setItem(slotKey(saveSlot),JSON.stringify({v:4,at:Date.now(),seed:seedCur,edits:e,chests:c,furn:[...furnaces].map(([i,f])=>[i,furnSlots(f)]),armor,pets:[...mobs.values()].filter(m=>m.owner).map(m=>[m.type,Math.round(m.x*10)/10,Math.round(m.y*10)/10,Math.round(m.z*10)/10,m.owner,m.sit?1:0,m.vr,m.saddle?1:0,m.harm|0]).concat(horse?[['horse',Math.round(horse.x*10)/10,Math.round(horse.y*10)/10,Math.round(horse.z*10)/10,horse.owner,0,horse.vr,1,horse.harm|0]]:[]),inv,off:offh[0],dim,dims:DIMS,ws:WS,riftHome,cd:colossusDone?1:0,sd:sovDone?1:0,boat:boat?1:0,cart:cart?1:0,xp:[xpL,xpP],mode:gameMode,time:gameTime,won,health,hunger,sat,spawn:[spawn.x,spawn.y,spawn.z],pos:[hp.x,hp.y,hp.z]}));}catch(err){console.warn('save failed',err);}}
+  return ({v:4,at:Date.now(),seed:seedCur,edits:e,chests:c,furn:[...furnaces].map(([i,f])=>[i,furnSlots(f)]),armor,pets:[...mobs.values()].filter(m=>m.owner).map(m=>[m.type,Math.round(m.x*10)/10,Math.round(m.y*10)/10,Math.round(m.z*10)/10,m.owner,m.sit?1:0,m.vr,m.saddle?1:0,m.harm|0]).concat(horse?[['horse',Math.round(horse.x*10)/10,Math.round(horse.y*10)/10,Math.round(horse.z*10)/10,horse.owner,0,horse.vr,1,horse.harm|0]]:[]),inv,off:offh[0],dim,dims:DIMS,ws:WS,riftHome,cd:colossusDone?1:0,sd:sovDone?1:0,boat:boat?1:0,cart:cart?1:0,xp:[xpL,xpP],mode:gameMode,time:gameTime,won,health,hunger,sat,spawn:[spawn.x,spawn.y,spawn.z],pos:[hp.x,hp.y,hp.z]});}
 function loadSave(n=saveSlot){try{return JSON.parse(localStorage.getItem(slotKey(n))||'null');}catch(e){return null;}}
 
 // ================= MAIN LOOP =================
-let cloudDrift=0,fallT=0,achT=2;let lastT=performance.now(),netT=0,mobNetT=0,spawnT=0,growT=0,saveT=20,fwT=0,fluidT=0;
+let cloudDrift=0,fallT=0,achT=2,bkT=10,pstT=15;let lastT=performance.now(),netT=0,mobNetT=0,spawnT=0,growT=0,saveT=20,fwT=0,fluidT=0;
 function loop(now){
   const dt=Math.min(0.05,(now-lastT)/1000)||0.016;lastT=now;if(mode==='menu')music.update(dt);
   if(traveling&&mode!=='menu'){travelTick(dt);if(mode==='vr')vrButtons(dt);}
-  else if(mode==='vr'){updateVR(dt,now);vrButtons(dt);}else if(mode==='desktop')updateDesktop(dt);
+  else if(mode==='vr'){const lock=home.on&&home.ready,r0=lock&&rig.position.clone(),ry=rig.rotation.y;updateVR(dt,now);if(lock){rig.position.copy(r0);rig.rotation.y=ry;rig.updateMatrixWorld(true);vel.set(0,0,0);velHist.length=0;}vrButtons(dt);}else if(mode==='desktop')updateDesktop(dt);
   if(home.on)homeTick(dt,now);
   else if(mode!=='menu'){
     if(isHost()){gameTime=WS.cyc==='day'?0.27:WS.cyc==='night'?0.77:(gameTime+dt/(DAY_LEN*({short:0.5,long:2}[WS.dlen]||1)))%1;spawnT-=dt;if(spawnT<=0){spawnT=1;spawnLoop();}updateMobsHost(dt);growT-=dt;if(growT<=0){growT=3;growTick();}
       fluidT-=dt;if(fluidT<=0){fluidT=0.25;fluidTick();}fallT-=dt;if(fallT<=0){fallT=0.06;fallTick();}weatherHost(dt);furnaceTick(dt);circuitTick(dt);if(dim!==0)rainOn=0;
-      saveT-=dt;if(saveT<=0){saveT=20;saveGame();}}
+      saveT-=dt;if(saveT<=0){saveT=20;saveGame();}
+      if(curRoom&&net.mode==='host'&&net.conns.size){bkT-=dt;if(bkT<=0){bkT=45;broadcast({t:'bk',s:roomObj(false)});}}}
+    else if(net.mode==='client'){pstT-=dt;if(pstT<=0){pstT=15;sendPState();}if(curRoom&&!mig.on&&performance.now()-(net.lastHost||performance.now())>10000)onHostLost();}
     compassT-=dt;if(compassT<=0){compassT=0.25;if(held()?.id===IT.COMPASS)hudDirty=true;}
     if(mode==='desktop'){const z=held()?.id===IT.SPYGLASS&&mouseBtn[2]&&!ui.open;if(z&&!spy.on){spy.base=camera.fov;spy.on=true;}if(spy.on){const tgt=z?spy.base/5:spy.base;camera.fov+=(tgt-camera.fov)*Math.min(1,dt*12);if(!z&&Math.abs(camera.fov-spy.base)<0.3){camera.fov=spy.base;spy.on=false;}camera.updateProjectionMatrix();}}
     updateFishing(dt);updateToast(dt);touchTick();updateBoatMesh();updateCartMesh();updateHorseMesh(dt);beaconTick(dt);achT-=dt;if(achT<=0){achT=1;checkAch();}
@@ -5408,6 +5519,10 @@ function drawSlots(){const box=$('slots');box.innerHTML='';
   const has=!!slotInfo(saveSlot);$('contBtn').style.display=has?'block':'none';$('contBtn').textContent='Play World '+(saveSlot+1);
   $('startBtn').textContent=has?'New World (replaces World '+(saveSlot+1)+')':'Create New World';$('startBtn').className=has?'alt2':'';}
 drawSlots();
+$('loginBtn').onclick=()=>doLogin('signInWithPassword',$('acctUser').value,$('acctPass').value);
+$('signupBtn').onclick=()=>doLogin('signUp',$('acctUser').value,$('acctPass').value);
+$('logoutBtn').onclick=()=>{logout();acct.msg='Logged out. Your stuff stays saved online.';acctUI();};
+acctUI();if(acct.uid)pullAccount().then(ch=>{if(ch)acct.msg='Your stuff is up to date.';acctUI();});
 // ---------- main menu: cosmetics and developer panels
 function showPanel(which){for(const k of ['cos','dev']){const on=k===which&&$(k+'Panel').style.display==='none';$(k+'Panel').style.display=on?'block':'none';$(k+'Btn').classList.toggle('on',on);}
   if(which==='cos')drawCos();if(which==='dev')drawDevPanel();}
@@ -5470,14 +5585,16 @@ const noVR=()=>{$('vrBtn').style.display='none';$('deskBtn').className='';$('des
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(s=>{if(!s)noVR();}).catch(noVR);else noVR();
 status('');
 async function startGame(useSave){
-  myName=($('name').value.trim()||'Player').slice(0,14);gameMode=$('gmode').value;
-  const room=$('room').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+  myName=acct.user||($('name').value.trim()||'Player').slice(0,14);gameMode=$('gmode').value;
+  const room=$('room').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');curRoom=room;roomPlayers.clear();netNames.clear();mig.bk=null;mig.on=false;
   try{localStorage.setItem('icvr_name',myName);localStorage.setItem('icvr_room',room);localStorage.setItem('icvr_mode',gameMode);}catch(e){}
   $('startBtn').disabled=true;$('contBtn').disabled=true;
   try{
     const init=await startNet(room);
     status('Building the island...');await new Promise(r=>setTimeout(r,30));
-    const sv=useSave&&!init?loadSave():null;
+    const roomSv=room&&net.mode==='host'?await loadRoomSave(room):null;
+    const sv=roomSv||(useSave&&!init?loadSave():null);let roomHad=false;
+    if(roomSv){roomHad=roomMe(roomSv,myName);if(roomSv.players)for(const n in roomSv.players)if(n!==myName)roomPlayers.set(n,roomSv.players[n]);if(roomSv.mode)gameMode=roomSv.mode;}
     WS=Object.assign({},WS_DEF,init?init.ws:sv?sv.ws:{type:$('wtype').value,diff:$('wdiff').value,size:$('wsize').value,gen:6});setWorldSize(WS.size);
     seedCur=init?init.seed:sv?sv.seed:(Math.random()*1e9)|0;gameTime=init?init.time:sv?sv.time:0.3;won=init?!!init.won:sv?!!sv.won:false;
     hunger=20;sat=5;air=10;health=20;xpL=0;xpP=0;for(const k in EFF)delete EFF[k];
@@ -5493,14 +5610,15 @@ async function startGame(useSave){
       furnaces.clear();for(const [i,f] of sv.furn||[])furnaces.set(i,{s:f.s,burn:f.burn,burnMax:f.burnMax,cook:f.cook});for(let k=0;k<4;k++)armor[k]=(sv.armor||[])[k]||null;
       for(let i=0;i<36;i++)inv[i]=sv.inv[i]||null;offh[0]=sv.off||null;health=sv.health||20;if(sv.boat)setTimeout(()=>addItem(IT.BOAT,1),500);if(sv.cart)setTimeout(()=>addItem(IT.MINECART,1),500);if(sv.xp){xpL=sv.xp[0]|0;xpP=sv.xp[1]||0;}hunger=sv.hunger??20;sat=sv.sat??5;if(sv.spawn)spawn.set(...sv.spawn);}
     if(gameMode==='creative')giveCreativeKit();
-    else if(!sv&&!init){setTimeout(()=>{addStack({id:toolId('sword',0),n:1,d:0});addStack({id:toolId('pick',0),n:1,d:0});addStack({id:toolId('axe',0),n:1,d:0});addItem(IT.BREAD,8);addItem(IT.APPLE,4);addItem(B.TORCH,16);hudDirty=true;flash('Starter kit: wooden tools, bread and torches',2500);},600);} // 5.2: a fair start for a new survival world
-    const sp=sv&&sv.pos?new V3(...sv.pos):dim===1?depthArrival():dim===2?voidArrival():spawn.clone();
+    else if((!sv&&!init)||(roomSv&&!roomHad)){setTimeout(()=>{addStack({id:toolId('sword',0),n:1,d:0});addStack({id:toolId('pick',0),n:1,d:0});addStack({id:toolId('axe',0),n:1,d:0});addItem(IT.BREAD,8);addItem(IT.APPLE,4);addItem(B.TORCH,16);hudDirty=true;flash('Starter kit: wooden tools, bread and torches',2500);},600);} // 5.2: a fair start for a new survival world
+    if(init&&init.me)applyPState(init.me);
+    const sp=sv&&sv.pos?new V3(...sv.pos):init&&init.me&&init.me.pos&&(init.me.dim|0)===dim?new V3(...init.me.pos):dim===1?depthArrival():dim===2?voidArrival():spawn.clone();
     {const cen=[[sp.x,sp.z,viewR,true]];let n=0;const tot=Math.PI*(viewR+3)**2;
       while(!streamWorld(60,cen)){n=loadedList.size;status('Building the world... '+Math.min(99,Math.round(n/tot*100))+'%');await new Promise(r=>setTimeout(r,0));}}
     lightBoxes.length=0;
     for(const id of [...mobs.keys()])removeMob(id,false);spawners.clear();
     if(sv&&sv.pets)for(const [t,x,y,z,o,si,vr,sd,hm] of sv.pets)if(MOBDEF[t])addMob(t,x,y,z,{owner:o,sit:!!si,vr,saddle:!!sd,harm:hm|0});
-    if((!sv||!sv.pos)&&dim===0){const t=topY(Math.floor(sp.x),Math.floor(sp.z));if(t>=0)sp.y=Math.max(sp.y,t+1);}
+    if((!sv||!sv.pos)&&!(init&&init.me&&init.me.pos)&&dim===0){const t=topY(Math.floor(sp.x),Math.floor(sp.z));if(t>=0)sp.y=Math.max(sp.y,t+1);}
     updateAltarVisual();fluidQ.clear();
     pl.x=sp.x;pl.y=sp.y+0.1;pl.z=sp.z;rig.position.set(pl.x,pl.y,pl.z);
     $('setup').style.display='none';$('play').style.display='block';if(home.on){home.loading=false;leaveHome();}
@@ -5510,15 +5628,15 @@ async function startGame(useSave){
 // 5.5: confirm by clicking twice (pop-up confirm boxes don't work everywhere, like on the website)
 let askKey=null,askT=0;function askTwice(k,msg){const now=performance.now();if(askKey===k&&now-askT<5000){askKey=null;return true;}askKey=k;askT=now;status(msg);return false;}
 $('startBtn').onclick=()=>{if(loadSave()&&!$('room').value.trim()&&!askTwice('new','Click Create New World again to replace World '+(saveSlot+1)+'. The world saved there will be lost.'))return;startGame(false);};
-$('titleBtn').onclick=()=>{saveGame();location.reload();};
+$('titleBtn').onclick=async()=>{$('titleBtn').disabled=true;status('Saving...');try{await saveGame(true);await pushAccount(true);}catch(e){}location.reload();};
 $('contBtn').onclick=()=>startGame(true);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 // ================= 5.6: THE VR HOME SCREEN =================
 // Putting on the headset (or opening the Quest app) drops you into a little IsleCraft village with a floating menu,
 // a block-built logo in the sky and the latest news. Pick a world or a room from there and you load straight in.
 const HOME_SEED=560056;const home={on:false,ready:false,loading:false,view:'main',kb:null,kbVal:'',splash:0,t:0,spot:null,yaw:0};
-const HOME_SPLASH=['Now a real Quest app!','Floating islands!','Teleport to friends!','Shields up!','Plays with PC and iPhone!','Run like a gorilla!','Half the villages, twice the wild!'];
-const NEWS=[['Hollow Reach','Floating islands over the void. Break the crystals and beat the Hollow Sovereign.'],['Teleport requests','Ask a friend to teleport to them. They have to say yes.'],['Friend map','Inventory > Map shows where everyone is.'],['Left hand slot','Hold a shield or blocks in your off hand.'],['Crossplay','Quest, PC and iPhone play in the same rooms.'],['Home screen','You are standing in it! Look around.']];
+const HOME_SPLASH=['Log in anywhere!','Rooms never close!','Now a real Quest app!','Floating islands!','Teleport to friends!','Shields up!','Plays with PC and iPhone!','Run like a gorilla!','Half the villages, twice the wild!'];
+const NEWS=[['Accounts','Log in with a username and password. Your worlds and stuff follow you to any device.'],['Rooms are servers','Every room code is its own world that stays saved. Come back any time.'],['Host left? No problem','If the host leaves, the next player takes over and the room keeps going.'],['Your stuff per room','Each room remembers your inventory, armor and spot.'],['Quest app','Opens straight into this home screen in VR.'],['Hollow Reach','Floating islands over the void and the Hollow Sovereign.']];
 const homeLogo=new THREE.Group();homeLogo.visible=false;scene.add(homeLogo);
 const LOGO_FONT={I:'11111001000010000100111110',S:'0111110000011100000111110',L:'1000010000100001000011111',E:'1111110000111101000011111',C:'0111110000100001000001111',R:'1111010001111101010010011',A:'0111010001111111000110001',F:'1111110000111101000010000',T:'1111100100001000010000100'};
 LOGO_FONT.I='1111100100001000010011111';
@@ -5566,12 +5684,25 @@ function drawHome(g,reg){g.textBaseline='middle';
   if(home.loading){g.fillStyle='#fff';g.font='bold 30px sans-serif';g.fillText('Loading...',40,300);g.font='20px sans-serif';g.fillStyle='#ddd';g.fillText(st,40,345);return;}
   if(!home.ready){g.fillStyle='#ddd';g.font='22px sans-serif';g.fillText('Building the home island...',40,300);return;}
   const v=home.view;
-  if(v==='kb'){const f=home.kb;g.fillStyle='#fff';g.font='bold 24px sans-serif';g.fillText(f==='name'?'Your name':'Room code',60,140);
-    rr(g,60,160,900,60,8,'#111');g.fillStyle='#fff';g.font='bold 32px monospace';g.fillText(home.kbVal+(Math.floor(home.t*2)%2?'_':''),76,192);
-    KB_ROWS.forEach((row,r)=>{[...row].forEach((ch,i)=>{const x=60+r*30+i*88,y=240+r*72;hb(x,y,80,62,ch,()=>{if(home.kbVal.length<(f==='name'?14:16))home.kbVal+=f==='room'?ch.toLowerCase():(home.kbVal.length?ch.toLowerCase():ch);},'#3a3a48','#5a5a7a',26);});});
+  if(v==='kb'){const f=home.kb;g.fillStyle='#fff';g.font='bold 24px sans-serif';g.fillText({name:'Your name',room:'Room code',user:'Username',pass:'Password'}[f],60,140);
+    rr(g,60,160,900,60,8,'#111');g.fillStyle='#fff';g.font='bold 32px monospace';g.fillText((f==='pass'?'*'.repeat(home.kbVal.length):home.kbVal)+(Math.floor(home.t*2)%2?'_':''),76,192);
+    KB_ROWS.forEach((row,r)=>{[...row].forEach((ch,i)=>{const x=60+r*30+i*88,y=240+r*72;const cap=f==='pass'&&home.caps;hb(x,y,80,62,cap?ch:ch.toLowerCase(),()=>{if(home.kbVal.length<({name:14,user:14,pass:40}[f]||16))home.kbVal+=f==='pass'?(home.caps?ch:ch.toLowerCase()):f==='name'&&!home.kbVal.length?ch:ch.toLowerCase();},'#3a3a48','#5a5a7a',26);});});
     if(f==='name')hb(330,528,300,62,'Space',()=>{if(home.kbVal.length<14)home.kbVal+=' ';},'#3a3a48','#5a5a7a');
+    if(f==='pass')hb(330,528,300,62,home.caps?'CAPS ON':'Caps',()=>{home.caps=!home.caps;},home.caps?'#2f6f9f':'#3a3a48','#5a5a7a');
     hb(60,528,250,62,'Delete',()=>{home.kbVal=home.kbVal.slice(0,-1);},'#7a3a2a','#9a4a3a');
-    hb(650,528,310,62,'Done',()=>{if(f==='name'){setField('name',home.kbVal.trim().slice(0,14)||'Player');try{localStorage.setItem('icvr_name',$('name').value);}catch(e){}}else setField('room',home.kbVal);home.view=f==='room'?'online':'main';});return;}
+    hb(650,528,310,62,'Done',()=>{if(f==='name'){setField('name',home.kbVal.trim().slice(0,14)||'Player');try{localStorage.setItem('icvr_name',$('name').value);}catch(e){}}else if(f==='room')setField('room',home.kbVal);else if(f==='user')home.user=cleanUser(home.kbVal);else if(f==='pass')home.pass=home.kbVal;home.view=f==='room'?'online':f==='name'?'main':'acct';});return;}
+  if(v==='acct'){g.fillStyle='#fff';g.font='bold 26px sans-serif';g.fillText('Account',40,130);g.font='17px sans-serif';g.fillStyle='#ccc';
+    if(acct.user){g.fillText('Logged in as '+acct.user+'. Your worlds and stuff save online,',40,170);g.fillText('so you can log in on a PC, phone or another Quest too.',40,194);
+      hb(40,240,300,64,'Log out',()=>{logout();acct.msg='Logged out.';},'#7a3a2a','#9a4a3a');}
+    else{g.fillText('Log in to keep your worlds and stuff on every device.',40,170);
+      const fld=(y,label,val,k)=>{g.fillStyle='#ddd';g.font='bold 20px sans-serif';g.fillText(label,40,y+30);rr(g,180,y,460,54,8,'#111');g.fillStyle='#fff';g.font='bold 26px monospace';g.fillText(val||'(tap to type)',196,y+29);
+        reg(180,y,460,54,()=>{home.kb=k;home.kbVal=k==='user'?(home.user||''):(home.pass||'');home.view='kb';});};
+      fld(200,'Username',home.user,'user');fld(266,'Password',home.pass?'*'.repeat(home.pass.length):'','pass');
+      hb(40,346,290,64,'Log in',()=>doLogin('signInWithPassword',home.user,home.pass||''),'#2f7f3f','#3f9f4f');
+      hb(350,346,290,64,'Create account',()=>doLogin('signUp',home.user,home.pass||''),'#2f6f9f','#3f8fbf',20);
+      hb(40,424,600,52,'No account: name is '+(($('name').value||'Player').slice(0,14)),()=>{home.kb='name';home.kbVal=$('name').value;home.view='kb';},'#3a3a48','#5a5a7a',18);}
+    hb(680,346,200,64,'Back',()=>{home.view='main';},'#3a3a48','#5a5a7a');
+    g.fillStyle='#ffd34d';g.font='17px sans-serif';g.fillText(acct.msg||(cloudOn()?'':'Accounts are being set up. You can still play.'),40,520);return;}
   if(v==='settings'){drawSettings(g,reg);ui.regions=ui.regions.filter(r=>r.y>=66);hb(860,70,130,40,'Back',()=>{home.view='main';},'#3a3a48','#5a5a7a',18);return;}
   if(v==='new'){g.fillStyle='#fff';g.font='bold 26px sans-serif';g.fillText('New world in World '+(saveSlot+1),40,130);
     const row=(y,label,id,opts)=>{g.fillStyle='#ddd';g.font='bold 20px sans-serif';g.fillText(label,40,y+24);opts.forEach(([val,l],i)=>{const on=$(id).value===val;hb(230+i*170,y,160,48,l,()=>{$(id).value=val;},on?'#2f7f3f':'#3a3a48',on?'#3f9f4f':'#5a5a7a',18);});};
@@ -5582,7 +5713,7 @@ function drawHome(g,reg){g.textBaseline='middle';
     hb(600,440,200,70,'Back',()=>{home.view='main';},'#3a3a48','#5a5a7a');
     g.fillStyle='#ffd34d';g.font='16px sans-serif';g.fillText(st,40,540);return;}
   if(v==='online'){g.fillStyle='#fff';g.font='bold 26px sans-serif';g.fillText('Play online',40,130);g.font='18px sans-serif';g.fillStyle='#ccc';
-    g.fillText('Everyone types the same room code. Quest, PC and iPhone can all join.',40,170);g.fillText('The first one in is the host and plays their selected world (World '+(saveSlot+1)+').',40,198);
+    g.fillText('Everyone types the same room code. Quest, PC and iPhone can all join.',40,170);g.fillText('Every room code is its own world, like a server. It stays saved, and if the host',40,198);g.fillText('leaves, the next player takes over. A new room starts from your World '+(saveSlot+1)+'.',40,222);
     g.fillStyle='#ddd';g.font='bold 20px sans-serif';g.fillText('Room code',40,252);rr(g,180,226,420,52,8,'#111');g.fillStyle='#fff';g.font='bold 28px monospace';g.fillText($('room').value||'(tap to type)',196,253);
     reg(180,226,420,52,()=>{home.kb='room';home.kbVal=$('room').value;home.view='kb';});
     hb(620,226,170,52,'Type',()=>{home.kb='room';home.kbVal=$('room').value;home.view='kb';},'#3a3a48','#5a5a7a',20);
@@ -5595,11 +5726,11 @@ function drawHome(g,reg){g.textBaseline='middle';
   for(let n=0;n<3;n++){const i2=slotInfo(n),x=40+n*150,sel=n===saveSlot;rr(g,x,206,140,62,8,sel?'#2f6f9f':hov(x,206,140,62)?'#4a4a5a':'#33333d');g.fillStyle='#fff';g.font='bold 17px sans-serif';g.fillText('World '+(n+1),x+10,226);
     g.font='13px sans-serif';g.fillStyle='#bbb';g.fillText(i2?i2.mode:'Empty',x+10,250);reg(x,206,140,62,()=>{saveSlot=n;try{localStorage.setItem('icvr_slot',String(n));}catch(e){}drawSlots();});}
   hb(40,282,215,58,'New World',()=>{home.view='new';},'#3a3a48','#5a5a7a');hb(265,282,215,58,'Play Online',()=>{home.view='online';},'#2f6f9f','#3f8fbf');
-  hb(40,352,215,58,'Name: '+(($('name').value||'Player').slice(0,8)),()=>{home.kb='name';home.kbVal=$('name').value;home.view='kb';},'#3a3a48','#5a5a7a',18);
+  hb(40,352,215,58,acct.user?'Account: '+acct.user.slice(0,8):'Log in',()=>{home.view='acct';},acct.user?'#3a3a48':'#2f7f3f',acct.user?'#5a5a7a':'#3f9f4f',18);
   hb(265,352,215,58,'Settings',()=>{home.view='settings';ui.setPage='game';},'#3a3a48','#5a5a7a');
   hb(40,422,440,52,'Leave VR',()=>{try{renderer.xr.getSession()?.end();}catch(e){}},'#5a2a2a','#7a3a3a',18);
-  g.fillStyle='#999';g.font='14px sans-serif';g.fillText('Point with either hand and pull the trigger to press buttons.',40,500);g.fillText('Your worlds, name and settings are shared with the 2D menu.',40,520);
-  rr(g,512,110,490,500,12,'rgba(0,0,0,0.35)');g.fillStyle='#ffd34d';g.font='bold 24px sans-serif';g.fillText("What's new in 5.6",532,140);
+  g.fillStyle='#999';g.font='14px sans-serif';g.fillText('Point with either hand and pull the trigger to press buttons.',40,500);g.fillText(acct.user?'Logged in: your worlds save online too.':'Log in to keep your stuff on every device.',40,520);
+  rr(g,512,110,490,500,12,'rgba(0,0,0,0.35)');g.fillStyle='#ffd34d';g.font='bold 24px sans-serif';g.fillText("What's new in 5.7",532,140);
   NEWS.forEach(([t,d],i)=>{const y=180+i*70;g.fillStyle='#fff';g.font='bold 19px sans-serif';g.fillText(t,532,y);g.fillStyle='#ccc';g.font='15px sans-serif';
     const words=d.split(' ');let line='',ly=y+24;for(const w of words){if(g.measureText(line+w).width>450){g.fillText(line,532,ly);line='';ly+=19;}line+=w+' ';}g.fillText(line,532,ly);});}
 // start VR: into the home screen if no world is loaded yet, otherwise straight back into your world
@@ -5607,7 +5738,7 @@ async function startVR(){const session=await navigator.xr.requestSession('immers
   await renderer.xr.setSession(session);const inWorld=$('play').style.display==='block';
   if(!inWorld){camera.rotation.set(0,0,0);vel.set(0,0,0);velHist.length=0;closeUI();enterHome();}
   else{mode='vr';$('menu').classList.add('hidden');hudDirty=true;closeUI();vel.set(0,0,0);velHist.length=0;for(const h of hands){h.init=false;h.touching=false;}rig.rotation.set(0,pl.yaw,0);rig.position.set(pl.x,pl.y,pl.z);camera.rotation.set(0,0,0);}
-  session.addEventListener('end',()=>{const wasHome=home.on;if(home.on){home.on=false;homeLogo.visible=false;panel.scale.setScalar(1);}mode='menu';closeUI();if(!wasHome)saveGame();$('menu').classList.remove('hidden');camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);
+  session.addEventListener('end',()=>{const wasHome=home.on;if(home.on){home.on=false;homeLogo.visible=false;panel.scale.setScalar(1);}mode='menu';closeUI();if(!wasHome)saveGame(true);$('menu').classList.remove('hidden');camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);
     if(!wasHome){const hp=rig.position;pl.x=hp.x;pl.y=Math.max(hp.y,topY(Math.floor(hp.x),Math.floor(hp.z))+1);pl.z=hp.z;pl.vx=pl.vy=pl.vz=0;}});}
 // When IsleCraft is opened as the installed Quest app it goes straight into VR (opening the app counts as the click).
 async function autoVR(){try{const app='getDigitalGoodsService' in window||matchMedia('(display-mode: standalone)').matches||/[?&](vr|app)=1/.test(location.search);
