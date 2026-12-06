@@ -5610,8 +5610,10 @@ async function startVR(){const session=await navigator.xr.requestSession('immers
   session.addEventListener('end',()=>{const wasHome=home.on;if(home.on){home.on=false;homeLogo.visible=false;panel.scale.setScalar(1);}mode='menu';closeUI();if(!wasHome)saveGame();$('menu').classList.remove('hidden');camera.position.set(0,1.62,0);camera.rotation.set(0,0,0);
     if(!wasHome){const hp=rig.position;pl.x=hp.x;pl.y=Math.max(hp.y,topY(Math.floor(hp.x),Math.floor(hp.z))+1);pl.z=hp.z;pl.vx=pl.vy=pl.vz=0;}});}
 // When IsleCraft is opened as the installed Quest app it goes straight into VR (opening the app counts as the click).
-async function autoVR(){try{const app='getDigitalGoodsService' in window||matchMedia('(display-mode: standalone)').matches||/[?&]vr=1/.test(location.search);
-  if(!app||!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))return;await startVR();}catch(e){console.warn('auto VR',e);}}
+async function autoVR(){try{const app='getDigitalGoodsService' in window||matchMedia('(display-mode: standalone)').matches||/[?&](vr|app)=1/.test(location.search);
+  if(!app||!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))return;
+  try{await startVR();}catch(e){console.warn('auto VR',e);status('Tap anywhere to enter VR');
+    const go=async()=>{removeEventListener('pointerdown',go,true);try{if(!renderer.xr.isPresenting)await startVR();}catch(e2){status('Could not start VR: '+e2.message);}};addEventListener('pointerdown',go,true);}}catch(e){console.warn('auto VR',e);}}
 $('vrBtn').onclick=async()=>{try{await startVR();}catch(e){status('Could not start VR: '+e.message);}};
 $('homeVrBtn').onclick=async()=>{try{await startVR();}catch(e){status('Could not start VR: '+e.message);}};
 setTimeout(autoVR,600);
