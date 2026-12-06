@@ -12065,10 +12065,14 @@ const Clips = {
     const mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined), chunks = [];
     mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
-      const blob = new Blob(chunks, { type: mime || 'video/webm' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'knuckle-kick-goal' + (mime.includes('mp4') ? '.mp4' : '.webm');
-      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-      toast('Video saved to your downloads', '#2c8a1f', 4);
+      const blob = new Blob(chunks, { type: mime || 'video/webm' }), name = 'knuckle-kick-goal' + (mime.includes('mp4') ? '.mp4' : '.webm');
+      const plain = () => { const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        toast('Video saved to your downloads', '#2c8a1f', 4); };
+      const cl = window.claude && typeof window.claude.use === 'function' ? window.claude : null;
+      if (!cl) return plain();
+      cl.use('downloads').then(d => d ? d.save({ filename: name, data: blob }).then(() => toast('Video saved', '#2c8a1f', 4), e => toast(e && e.code === 'declined' ? 'Video not saved' : 'Could not save the video here', '#8a1c22', 3)) : plain()).catch(plain);
     };
     this.rec = { mr, g, W, H, px: new Uint8Array(W * H * 4), img: g.createImageData(W, H), lut: new Uint8Array(256).map((v, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))) };
     mr.start(); toast('Recording the clip...', '#c0262d', 2);
