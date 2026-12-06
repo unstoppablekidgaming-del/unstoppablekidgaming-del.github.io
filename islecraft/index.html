@@ -137,7 +137,7 @@
     Punch blocks to break them (a few punches by hand, fewer with the right tool) and punch mobs to attack &nbsp;·&nbsp; Grip = use / place / eat<br>Want the old way? Turn on Trigger mining in Settings.<br>
     A / B = change slot &nbsp;·&nbsp; X / Y = inventory &amp; crafting &nbsp;·&nbsp; Right stick = turn<br>
     <b>Left hand:</b> put any item in the Left hand slot in your inventory. Left grip places its block or raises a shield (desktop: F swaps hands, right click uses it).<br>
-    <b>Desktop:</b> WASD, mouse, Space jump, Ctrl or double-tap W sprint, Shift sneak, hold left click mine, right click use/place, E inventory, Q drop, 1-9 slots. Creative: double-tap Space to fly.<br>
+    <b>Desktop:</b> WASD, mouse, Space jump, Shift (or double-tap W) sprint, C crouch, F5 or V camera view, hold left click mine, right click use/place, E inventory, Q drop, 1-9 slots. Creative: double-tap Space to fly.<br>
     <b>Survive:</b> keep your food bar up, light caves with torches (monsters spawn in the dark), sleep in a bed to skip the night.<br>
     <b>Goal:</b> find the 3 Island Crystals (desert temple, a village, the lighthouse), put them in the altar on the highest mountain and defeat the Stone Titan.<br>
     <b>Worlds:</b> a Rift Stone takes the group to the Ember Depths. The Star Gate in its fortress leads to the Hollow Reach, floating islands where the Hollow Sovereign waits. Break the crystals on its pillars to drop its shield.<br>
@@ -156,8 +156,8 @@
   <div class="psub">The game keeps running while this is open.</div>
   <div class="keys">
     <div><b>W A S D</b> move</div><div><b>Mouse</b> look around</div>
-    <div><b>Space</b> jump</div><div><b>Ctrl</b> or double-tap <b>W</b> sprint</div>
-    <div><b>Shift</b> sneak</div><div><b>Hold left click</b> mine / attack</div>
+    <div><b>Space</b> jump</div><div><b>Shift</b> or double-tap <b>W</b> sprint</div><div><b>F5</b> or <b>V</b> camera view</div>
+    <div><b>C</b> crouch (won't fall off edges)</div><div><b>Hold left click</b> mine / attack</div>
     <div><b>Right click</b> place / use / eat</div><div><b>E</b> inventory and crafting</div>
     <div><b>1-9</b> or <b>wheel</b> pick a slot</div><div><b>Q</b> drop item</div>
     <div><b>Esc</b> this screen</div><div class="creo"><b>Creative:</b> double-tap Space to fly</div>
@@ -2597,7 +2597,7 @@ function boardCart(aim){const v=aim&&aim.block;if(!v||!isRail(getB(v.x,v.y,v.z))
   const look=mode==='vr'?new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()),'YXZ').y:pl.yaw;const fx=-Math.sin(look),fz=-Math.cos(look);
   const sc=d=>RDIR[d][0]*fx+RDIR[d][1]*fz;const out=sc(ds[0])>=sc(ds[1])?ds[0]:ds[1],inn=out===ds[0]?ds[1]:ds[0];
   useHeld();cart={cx:v.x,cy:v.y,cz:v.z,inD:(inn+2)%4,outD:out,t:0.5,v:0,ry:look};sfx('click');
-  flash(mode==='vr'?'Pull your hands back low to push. Click a thumbstick to get out.':'W to push, S to brake, Shift to get out.',3500);ach('cart');placeRider();return true;}
+  flash(mode==='vr'?'Pull your hands back low to push. Click a thumbstick to get out.':'W to push, S to brake, C to get out.',3500);ach('cart');placeRider();return true;}
 function exitCart(){if(!cart)return;const [x,y,z]=cartPos(cart);const left=addItem(IT.MINECART,1);if(left)spawnDrop(x,y+0.5,z,IT.MINECART,1);cart=null;cartMesh.visible=false;
   if(mode==='vr'){vel.set(0,3,0);rig.position.y+=0.4;}else{pl.y=y+0.6;pl.vy=4;}sfx('click');}
 // move along the track; pushes and powered rails speed it up, slopes and friction slow it down
@@ -2648,7 +2648,7 @@ function boardBoat(){const hp=headPos(new V3());let best=null,bd=9;
   useHeld();boat={x:best[0],z:best[2],s:best[1],vx:0,vz:0,ry:mode==='vr'?new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()),'YXZ').y:pl.yaw};
   if(mode==='vr'){rig.position.x+=boat.x-hp.x;rig.position.z+=boat.z-hp.z;rig.position.y=boat.s-0.8;vel.set(0,0,0);velHist.length=0;}
   else{pl.x=boat.x;pl.z=boat.z;pl.y=boat.s-0.9;pl.vx=pl.vy=pl.vz=0;}
-  sfx('splash');flash(mode==='vr'?'Pull your hands back through the water to paddle. Click a thumbstick to get out.':'W/S to paddle, mouse to steer, Shift to get out.',3500);ach('boat');return true;}
+  sfx('splash');flash(mode==='vr'?'Pull your hands back through the water to paddle. Click a thumbstick to get out.':'W/S to paddle, mouse to steer, C to get out.',3500);ach('boat');return true;}
 function exitBoat(){if(!boat)return;const left=addItem(IT.BOAT,1);if(left)spawnDrop(boat.x,boat.s+0.5,boat.z,IT.BOAT,1);boat=null;boatMesh.visible=false;
   if(mode==='vr'){vel.set(0,4,0);rig.position.y+=0.8;}else{pl.y+=0.9;pl.vy=5;}sfx('splash');}
 // moves the boat; returns false if it ran aground
@@ -2682,7 +2682,7 @@ function startRide(h){if(horse||boat||cart){if(isHost())addMob('horse',h.x,h.y,h
   horseM=makeMobMesh('horse',horse.vr);for(const o of horseM.g.children)if(o.userData.saddle)o.visible=true;horseM.head.position.y-=0.4;horseM.head.position.z+=0.2;horseM.head.children[0].rotation.x=0.95;scene.add(horseM.g);
   if(mode==='vr'){const hp=headPos(new V3());rig.position.x+=horse.x-hp.x;rig.position.z+=horse.z-hp.z;rig.position.y=horse.y+RIDE_VR;vel.set(0,0,0);velHist.length=0;}
   else{pl.yaw=horse.ry+Math.PI;placeDeskRider();}
-  sfx('click');ach('ride');flash(mode==='vr'?'Swing your arms like you are running to gallop, and look where you want to go. Throw both hands up to jump. Click a thumbstick to get off.':'W to ride, Ctrl to gallop, Space to jump, Shift to get off.',5000);}
+  sfx('click');ach('ride');flash(mode==='vr'?'Swing your arms like you are running to gallop, and look where you want to go. Throw both hands up to jump. Click a thumbstick to get off.':'W to ride, Shift to gallop, Space to jump, C to get off.',5000);}
 function exitHorse(){if(!horse)return;const H=horse;const h={x:H.x,y:H.y,z:H.z,ry:H.ry,vr:H.vr,hp:H.hp,owner:H.owner,harm:H.harm|0};
   if(isHost())addMob('horse',h.x,h.y,h.z,{vr:h.vr,owner:h.owner,saddle:1,hp:h.hp,ry:h.ry,harm:h.harm|0});else send(net.host,{t:'unride',h});
   if(horseM){scene.remove(horseM.g);horseM=null;}horse=null;
@@ -2696,7 +2696,7 @@ function horseStep(dt,want,jump){const fx=Math.sin(horse.ry),fz=Math.cos(horse.r
   horse.x=Math.max(1,Math.min(W-1,horse.x));horse.z=Math.max(1,Math.min(W-1,horse.z));
   horse.walk+=Math.hypot(horse.vx,horse.vz)*dt*2.2;}
 function placeDeskRider(){pl.x=horse.x;pl.y=horse.y+0.6;pl.z=horse.z;pl.vx=pl.vy=pl.vz=0;pl.onGround=true;}
-function updateHorseDesk(dt){const act=!ui.open&&!dead;const f=act?(keys.KeyW?1:0)-(keys.KeyS?1:0):0;const fast=keys.ControlLeft||keys.ControlRight||sprintTap;if(f<=0)sprintTap=false;
+function updateHorseDesk(dt){const act=!ui.open&&!dead;const f=act?(keys.KeyW?1:0)-(keys.KeyS?1:0):0;const fast=sprintKey();if(f<=0)sprintTap=false;
   const d=((pl.yaw+Math.PI-horse.ry+Math.PI*3)%(Math.PI*2))-Math.PI;horse.ry+=d*Math.min(1,dt*6);
   horseStep(dt,f>0?(fast?11:7):f<0?-2.5:0,act&&keys.Space);if(horse.y<-25){exitHorse();respawn();return;}placeDeskRider();}
 function updateHorseVR(dt){rig.updateMatrixWorld(true);const hp=headPos(new V3());let effort=0,up=0;
@@ -4306,7 +4306,7 @@ function updateRemote(id,d){let p=remote.get(id);
     const old=p;if(p)scene.remove(p.av.g);p={avs,name:d.n,av:makeAvatar(d.n,parsed),h:new V3(),ry:0,l:new V3(),r:new V3(),tH:new V3(),tL:new V3(),tR:new V3(),tRy:0,last:0,init:false};p.ark=null;if(old){p.h.copy(old.h);p.l.copy(old.l);p.r.copy(old.r);p.ry=old.ry;p.init=old.init;}remote.set(id,p);}
   {const ak=Array.isArray(d.ar)?d.ar.join(','):'';if(ak!==p.ark){p.ark=ak;dressAvatar(p.av,Array.isArray(d.ar)?d.ar:[]);}}
   {const nx=d.h[0],nz=d.h[2],t=performance.now();if(p.init&&p.lastT){const dt=Math.max(0.03,(t-p.lastT)/1000);const sp=Math.hypot(nx-p.tH.x,nz-p.tH.z)/dt;p.spd=(p.spd||0)*0.6+Math.min(8,sp)*0.4;}p.lastT=t;}
-  p.dk=!!d.dk;p.mc=!!d.mc;p.hs=d.hs|0;p.tPt=typeof d.pt==='number'?d.pt:0;
+  p.dk=!!d.dk;p.sn=!!d.sn;p.mc=!!d.mc;p.hs=d.hs|0;p.tPt=typeof d.pt==='number'?d.pt:0;
   p.it=d.it;p.oi=d.oi|0;p.bk=d.bk?1:0;p.bt=d.bt?1:0;p.tH.fromArray(d.h);p.tRy=d.h[3];p.tL.fromArray(d.l);p.tR.fromArray(d.r);p.last=performance.now();p.creative=!!d.c;
   if(!p.init){p.h.copy(p.tH);p.l.copy(p.tL);p.r.copy(p.tR);p.ry=p.tRy;p.init=true;}}
 // VR players: floating head and torso, arms bent at the elbow reaching to where their hands really are.
@@ -4318,12 +4318,12 @@ function poseAvatar(p,dt){const a=p.av,ry=p.ry,s=a.body.userData.s||1,dk=p.dk&&!
   _R.set(Math.cos(ry),0,-Math.sin(ry));_Bk.set(Math.sin(ry),0,Math.cos(ry));
   p.pt=(p.pt||0)+((p.tPt||0)-(p.pt||0))*Math.min(1,dt*12);
   let U,F,shY,shX;
-  if(dk){const feet=p.h.y-1.62;
-    a.head.position.set(p.h.x,feet+1.71,p.h.z);a.head.rotation.set(0,ry,0);a.head.rotation.order='YXZ';a.head.rotation.x=p.pt;
-    a.body.position.set(p.h.x,feet+0.72+0.37,p.h.z);a.body.rotation.y=ry;
+  if(dk){const cr=p.sn?1:0;const feet=p.h.y-(cr?1.32:1.62);
+    a.head.position.set(p.h.x,feet+1.71-cr*0.28,p.h.z);a.head.rotation.set(0,ry,0);a.head.rotation.order='YXZ';a.head.rotation.x=p.pt;
+    a.body.position.set(p.h.x,feet+0.72+0.37-cr*0.2,p.h.z).addScaledVector(_Bk,-cr*0.08);a.body.rotation.order='YXZ';a.body.rotation.set(cr*0.45,ry,0);
     const spd=p.spd||0;p.ph=(p.ph||0)+dt*Math.min(spd,6)*2.2;const sw=Math.sin(p.ph)*Math.min(1,spd/3.5)*0.75;
-    for(let i=0;i<2;i++){const lg=a.legs[i],sd=i?1:-1;lg.position.set(p.h.x,feet+0.72,p.h.z).addScaledVector(_R,sd*0.125);lg.rotation.set(0,ry,0);lg.rotation.order='YXZ';lg.rotation.x=sw*sd;}
-    U=0.36;F=0.36;shY=feet+1.38;shX=0.31;
+    for(let i=0;i<2;i++){const lg=a.legs[i],sd=i?1:-1;lg.position.set(p.h.x,feet+0.72-cr*0.08,p.h.z).addScaledVector(_R,sd*0.125).addScaledVector(_Bk,cr*0.12);lg.rotation.set(0,ry,0);lg.rotation.order='YXZ';lg.rotation.x=sw*sd;}
+    U=0.36;F=0.36;shY=feet+1.38-cr*0.24;shX=0.31;
     for(let i=0;i<2;i++){const sd=i?1:-1,A=a.arms[i];_S.set(p.h.x,shY,p.h.z).addScaledVector(_R,sd*shX);
       // arms swing opposite the legs; the right arm is held forward when holding something
       let ang=-sw*sd*0.9;if(i===1&&p.it)ang=ang*0.4-0.55;
@@ -4691,10 +4691,21 @@ function updateDeskOff(){const s=mode==='desktop'&&!ui.open&&!dead?offh[0]:null;
   if(s&&deskOff.userData.id!==s.id){posHeld(deskOff,s.id,'desk');deskOff.userData.id=s.id;}if(!s)deskOff.userData.id=null;
   if(mode==='desktop')shieldUp=deskBlock&&mouseBtn[2]&&offShield()&&!ui.open&&!dead;
   if(shieldUp)deskOff.position.set(-0.22,-0.28,-0.55);else deskOff.position.set(-0.42,-0.4,-0.75);}
+// 5.8: your own arm on desktop, bobbing as you walk
+const bob={ph:0,amt:0};
+const deskArm=new THREE.Group();camera.add(deskArm);
+{const fore=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.13,0.62),handSkinMat);fore.position.z=-0.05;deskArm.add(fore);
+  const sl=new THREE.Mesh(new THREE.BoxGeometry(0.145,0.145,0.3),handSleeveMat);sl.position.z=0.2;deskArm.add(sl);}
 function updateDeskHeld(dt,swinging){updateDeskOff();const s=mode==='desktop'&&!ui.open&&!dead?held():null;deskHeld.visible=!!s;
+  deskArm.visible=mode==='desktop'&&!ui.open&&!dead&&!(spy&&spy.on)&&SET.deskArm!==false;
   if(s&&deskHeld.userData.id!==s.id){posHeld(deskHeld,s.id,'desk');deskHeld.userData.id=s.id;}if(!s)deskHeld.userData.id=null;
   if(swinging||deskSwing>0){deskSwing+=dt*7;if(deskSwing>Math.PI){deskSwing=swinging?deskSwing-Math.PI:0;}}
-  const k=Math.sin(deskSwing);deskHeld.rotation.set(-k*0.7,k*0.3,0);deskHeld.position.set(0.42-k*0.12,-0.4+k*0.08,-0.75-k*0.1);}
+  const k=Math.sin(deskSwing);const ba=SET.bob===false?0:bob.amt,bx=Math.sin(bob.ph)*0.03*ba,by=-Math.abs(Math.cos(bob.ph))*0.035*ba;
+  deskHeld.rotation.set(-k*0.7,k*0.3,0);deskHeld.position.set(0.42-k*0.12+bx,-0.4+k*0.08+by,-0.75-k*0.1);
+  // the arm reaches in from the lower right; with an item it holds it, empty it points forward like a fist
+  if(s){deskArm.position.set(0.5-k*0.12+bx,-0.62+k*0.1+by,-0.62-k*0.12);deskArm.rotation.set(0.35-k*0.7,0.12+k*0.3,0);}
+  else{deskArm.position.set(0.44-k*0.16+bx,-0.4+k*0.12+by,-0.5-k*0.18);deskArm.rotation.set(0.25-k*0.9,0.18+k*0.35,0);}
+  deskOff.position.x+=bx*0.8;deskOff.position.y+=by*0.8;}
 function mineStep(st,aim,dt,crack){
   if(st.cd>0){st.cd-=dt;return false;}
   const v=aim.block;if(!v||dead){st.key=-1;st.p=0;crack.visible=false;return false;}
@@ -4751,15 +4762,18 @@ function vrButtons(dt){
 
 // ================= DESKTOP =================
 const pl={x:0,y:0,z:0,vx:0,vy:0,vz:0,onGround:false,yaw:0,pitch:0,fly:false};
-const keys={};let mouseBtn=[false,false,false],lastSpace=0,lastW=0,sprintTap=false;const deskMine={key:-1,p:0,cd:0};
+const keys={};let mouseBtn=[false,false,false],lastSpace=0,lastW=0,sprintTap=false;
+// 5.8: Shift (or Ctrl, or double-tap W) sprints, C crouches
+const sneakKey=()=>!!keys.KeyC,sprintKey=()=>!!(keys.ShiftLeft||keys.ShiftRight||keys.ControlLeft||keys.ControlRight||sprintTap);const deskMine={key:-1,p:0,cd:0};
 addEventListener('keydown',e=>{if(e.code==='KeyW'&&!e.repeat){const n=performance.now();if(n-lastW<280)sprintTap=true;lastW=n;}keys[e.code]=true;if(mode!=='desktop')return;
   if(e.code.startsWith('Digit')){const n=+e.code.slice(5);if(n>=1&&n<=9){selSlot=n-1;hudDirty=true;}}
   if(e.code==='KeyF'&&!ui.open&&!e.repeat)swapHands();
+  if((e.code==='F5'||e.code==='KeyV')&&!e.repeat){e.preventDefault();camMode=(camMode+1)%3;flash(['First person','Third person (behind)','Third person (front)'][camMode],1200);}
   if(e.code==='KeyE'){if(ui.open)closeUI();else openUI(gameMode==='creative'?'creative':'inv');}
   if(e.code==='Escape'&&ui.open)closeUI();
   if(e.code==='KeyQ'&&!ui.open){const s=held();if(s){const f=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));spawnDrop(...headPos(new V3()).addScaledVector(f,0.6).toArray(),s.id,1,f.multiplyScalar(5),s.d,s.e);if(s.d||s.e)inv[selSlot]=null;else useHeld();if(gameMode==='creative'){}}}
   if(e.code==='Space'){const now=performance.now();if((gameMode==='creative'||cheat('fly'))&&now-lastSpace<300){pl.fly=!pl.fly;pl.vy=0;flash(pl.fly?'Flying on':'Flying off',1200);}lastSpace=now;}});
-addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='F5'&&mode==='desktop')e.preventDefault();});
 const uiCanvas=$('ui');
 renderer.domElement.addEventListener('mousedown',e=>{if(mode!=='desktop'||ui.open||TOUCH)return;if(document.pointerLockElement!==renderer.domElement){renderer.domElement.requestPointerLock();return;}deskPress(e.button);});
 function deskPress(btn){mouseBtn[btn]=true;if(btn===0){const a=deskAim();if(a.aim.mob){const t=heldTool();attackMob(a.aim.mob,t?t.dmg:2,a.dir.x*4,a.dir.z*4);}}
@@ -4786,12 +4800,12 @@ function setupTouch(){if(!TOUCH)return;document.body.classList.add('touch');
   const hold=(id,on,off)=>{const el=$(id);el.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();el.classList.add('on');on();},{passive:false});
     const up=e=>{e.preventDefault();el.classList.remove('on');off&&off();};el.addEventListener('touchend',up,{passive:false});el.addEventListener('touchcancel',up,{passive:false});};
   hold('tJump',()=>key('Space',true),()=>key('Space',false));
-  hold('tSneak',()=>key('ShiftLeft',true),()=>key('ShiftLeft',false));
+  hold('tSneak',()=>key('KeyC',true),()=>key('KeyC',false));
   hold('tMine',()=>{if(!ui.open)deskPress(0);},()=>deskRelease(0));
   hold('tUse',()=>{if(!ui.open)deskPress(2);},()=>deskRelease(2));
   hold('tInv',()=>{key('KeyE',true);key('KeyE',false);});
   hold('tDrop',()=>{key('KeyQ',true);key('KeyQ',false);});
-  hold('tPause',()=>{touchPaused=true;for(const k of ['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft'])keys[k]=false;mouseBtn[0]=mouseBtn[2]=false;updatePause();});
+  hold('tPause',()=>{touchPaused=true;for(const k of ['KeyW','KeyA','KeyS','KeyD','Space','KeyC'])keys[k]=false;mouseBtn[0]=mouseBtn[2]=false;updatePause();});
   // movement stick
   const st=$('tStick'),kn=$('tKnob');let sid=null,cx=0,cy=0;
   const stickSet=(dx,dy)=>{const R=52,l=Math.hypot(dx,dy),k=l>R?R/l:1;dx*=k;dy*=k;kn.style.transform='translate('+dx+'px,'+dy+'px)';const x=dx/R,y=dy/R;
@@ -4826,20 +4840,20 @@ const deskCrack=new THREE.Mesh(new THREE.BoxGeometry(1.01,1.01,1.01),crackMat.cl
 function deskAim(){const o=headPos(new V3());const dir=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));return {o,dir,aim:aimFrom(o,dir)};}
 function onLadder(){for(let y=Math.floor(pl.y);y<=Math.floor(pl.y+1.5);y++){const q=getB(Math.floor(pl.x),y,Math.floor(pl.z));if(q===B.LADDER||q===B.VINE)return true;}return false;}
 function updateDesktop(dt){
-  if(horse){if(keys.ShiftLeft&&!ui.open)exitHorse();else{updateHorseDesk(dt);if(horse){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
+  if(horse){if(sneakKey()&&!ui.open)exitHorse();else{updateHorseDesk(dt);if(horse){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
     const a=deskAim();setHL(deskHL,ui.open?null:a.aim);updateDeskHeld(dt,false);return;}}}
-  if(cart){if(keys.ShiftLeft&&!ui.open)exitCart();else{updateCartDesk(dt);if(cart){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
+  if(cart){if(sneakKey()&&!ui.open)exitCart();else{updateCartDesk(dt);if(cart){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
     const a=deskAim();setHL(deskHL,ui.open?null:a.aim);updateDeskHeld(dt,false);return;}}}
-  if(boat){if(keys.ShiftLeft&&!ui.open)exitBoat();else{updateBoatDesk(dt);if(boat){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
+  if(boat){if(sneakKey()&&!ui.open)exitBoat();else{updateBoatDesk(dt);if(boat){rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
     const a=deskAim();setHL(deskHL,ui.open?null:a.aim);updateDeskHeld(dt,false);return;}}}
   const act=!ui.open&&!dead;
   const f=act?(keys.KeyW?1:0)-(keys.KeyS?1:0):0,s=act?(keys.KeyD?1:0)-(keys.KeyA?1:0):0;
-  const sprint=(keys.ControlLeft||keys.ControlRight||sprintTap)&&f>0&&(hunger>6||gameMode==='creative');if(f<=0)sprintTap=false;
+  const sneak=act&&sneakKey()&&!pl.fly;pl.sneak=sneak;const sprint=sprintKey()&&!sneak&&f>0&&(hunger>6||gameMode==='creative');pl.sprint=sprint;if(f<=0)sprintTap=false;
   if(pl.fly&&gameMode!=='creative'&&!cheat('fly'))pl.fly=false;
-  const sp=(pl.fly?10:(keys.ShiftLeft?1.8:sprint?6.2:4.3))*devSpeed();const sy=Math.sin(pl.yaw),cy=Math.cos(pl.yaw);
+  const sp=(pl.fly?(sprint?16:10):(sneak?1.3:sprint?5.6:4.3))*devSpeed();const sy=Math.sin(pl.yaw),cy=Math.cos(pl.yaw);
   let mx=-sy*f+cy*s,mz=-cy*f-sy*s;const l=Math.hypot(mx,mz);if(l>0){mx/=l;mz/=l;}
   pl.vx+=(mx*sp-pl.vx)*Math.min(1,(pl.onGround||pl.fly?12:3)*dt);pl.vz+=(mz*sp-pl.vz)*Math.min(1,(pl.onGround||pl.fly?12:3)*dt);
-  if(pl.fly){pl.vy=act?((keys.Space?7:0)-(keys.ShiftLeft?7:0)):0;
+  if(pl.fly){pl.vy=act?((keys.Space?7:0)-(sneakKey()?7:0)):0;
     const hx=moveAxis(pl,'x',pl.vx*dt,0.3,1.8),hz=moveAxis(pl,'z',pl.vz*dt,0.3,1.8),hy=moveAxis(pl,'y',pl.vy*dt,0.3,1.8);}
   else{
     if(act&&keys.Space&&pl.onGround){pl.vy=8.2*Math.sqrt(devSpeed())*effJump();exhaust(sprint?0.2:0.05);}
@@ -4848,19 +4862,26 @@ function updateDesktop(dt){
     if(lad){pl.vy=f>0||keys.Space?3:Math.max(pl.vy,-2);}
     // step up onto stairs and slabs (half a block) without jumping
     if(pl.onGround&&(Math.abs(pl.vx)+Math.abs(pl.vz))>0.3){const nx=pl.x+pl.vx*dt*2,nz=pl.z+pl.vz*dt*2;if(boxHits(nx-0.3,pl.y+0.01,nz-0.3,nx+0.3,pl.y+1.8,nz+0.3)&&!boxHits(nx-0.3,pl.y+0.52,nz-0.3,nx+0.3,pl.y+2.32,nz+0.3)&&!boxHits(pl.x-0.3,pl.y+0.52,pl.z-0.3,pl.x+0.3,pl.y+2.32,pl.z+0.3))pl.y+=0.51;}
+    const ox=pl.x,oy=pl.y,oz=pl.z;
     const r=physStep(pl,0.3,1.8,dt,cheat('lowgrav')?-8:-24);
+    // crouching: don't walk off edges (a drop under 0.6 blocks is fine)
+    if(sneak&&wasGround&&!lad&&pl.vy<=0){const gr=(x,z)=>boxHits(x-0.3,oy-0.6,z-0.3,x+0.3,oy-0.01,z+0.3);
+      if(!gr(pl.x,pl.z)){if(gr(ox,pl.z)){pl.x=ox;pl.vx=0;}else if(gr(pl.x,oz)){pl.z=oz;pl.vz=0;}else{pl.x=ox;pl.z=oz;pl.vx=pl.vz=0;}if(gr(pl.x,pl.z)){pl.y=oy;pl.vy=0;pl.onGround=true;}}}
     // swimming: hold jump to rise; swim into a ledge (or hold jump against it) to climb out
     {const fw=isLiquid[getB(Math.floor(pl.x),Math.floor(pl.y+0.1),Math.floor(pl.z))]===1,wet=r.inWater||fw;
       if(act&&keys.Space&&wet)pl.vy=Math.max(pl.vy,3.4);
       if(act&&wet&&(r.hx||r.hz)&&(f>0||s!==0||keys.Space)){pl.vy=Math.max(pl.vy,8.6);pl.boost=0.25;}}
     if(lad&&(r.hx||r.hz)&&f>0)pl.vy=3;
     {const ub=getB(Math.floor(pl.x),Math.floor(pl.y-0.2),Math.floor(pl.z));if(pl.onGround&&ub===B.HONEY_BLOCK){const k=Math.pow(0.0001,dt);pl.vx*=k;pl.vz*=k;}
-      if(!wasGround&&pl.onGround&&ub===B.SLIME_BLOCK&&vyBefore<-3&&!keys.ShiftLeft){pl.vy=-vyBefore*0.85;pl.onGround=false;sfx('pop');}}
+      if(!wasGround&&pl.onGround&&ub===B.SLIME_BLOCK&&vyBefore<-3&&!sneak){pl.vy=-vyBefore*0.85;pl.onGround=false;sfx('pop');}}
     if(!wasGround&&pl.onGround&&!r.inWater&&!lad)landed(-vyBefore);
     exhaust(Math.hypot(pl.vx,pl.vz)*dt*(sprint?0.08:0));}
   pl.x=Math.max(0.4,Math.min(W-0.4,pl.x));pl.z=Math.max(0.4,Math.min(W-0.4,pl.z));
   if(pl.y<-25){pl.x=spawn.x;pl.y=spawn.y;pl.z=spawn.z;pl.vy=0;}
-  rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(0,1.62,0);camera.rotation.set(pl.pitch,0,0);rig.updateMatrixWorld(true);
+  pl.eye=(pl.eye||1.62)+((pl.sneak?1.32:1.62)-(pl.eye||1.62))*Math.min(1,dt*14);
+  {const hs=Math.hypot(pl.vx,pl.vz);const walk=pl.onGround&&!pl.fly&&hs>0.5?Math.min(1,hs/4.3):0;bob.amt+=(walk-bob.amt)*Math.min(1,dt*8);bob.ph+=dt*hs*1.9;}
+  const bx=SET.bob===false?0:Math.sin(bob.ph)*0.035*bob.amt,by=SET.bob===false?0:-Math.abs(Math.cos(bob.ph))*0.05*bob.amt;
+  rig.position.set(pl.x,pl.y,pl.z);rig.rotation.y=pl.yaw;camera.position.set(bx*0.6,pl.eye+by*0.6,0);camera.rotation.set(pl.pitch,0,Math.sin(bob.ph)*0.006*bob.amt);rig.updateMatrixWorld(true);
   const a=deskAim();setHL(deskHL,ui.open?null:a.aim);
   if(mouseBtn[0]&&act&&!a.aim.mob)mineStep(deskMine,a.aim,dt,deskCrack);else{deskMine.key=-1;deskCrack.visible=false;}
   updateDeskHeld(dt,!!(mouseBtn[0]&&act&&a.aim.block));
@@ -5486,8 +5507,25 @@ function loop(now){
     netT-=dt;if(net.mode!=='solo'&&netT<=0){netT=1/15;sendPose();}
     mobNetT-=dt;if(net.mode==='host'&&mobNetT<=0&&net.conns.size){mobNetT=0.1;broadcast({t:'m',tm:Math.round(gameTime*1e4)/1e4,w:rainOn,l:mobSnapshot()});}
   }
-  renderer.render(scene,camera);
+  const tp=updateThirdPerson(dt);
+  if(tp){camera.visible=false;renderer.render(scene,viewCam);camera.visible=true;}else renderer.render(scene,camera);
 }
+// 5.8: F5 (or V) switches between first person, third person behind you, and third person looking at your front
+let camMode=0;const viewCam=new THREE.PerspectiveCamera(75,1,0.05,1000);scene.add(viewCam);
+const selfP={avs:null,av:null,h:new V3(),ry:0,dk:true,init:true,ark:null};
+function updateThirdPerson(dt){const on=mode==='desktop'&&camMode>0&&!dead&&!boat&&!cart&&!horse;
+  if(!on){if(selfP.av)selfP.av.g.visible=false;return false;}
+  if(!selfP.av||selfP.avs!==AVS){if(selfP.av){scene.remove(selfP.av.g);}selfP.av=makeAvatar(myName||'',AV);selfP.avs=AVS;selfP.ark=null;selfP.av.label.visible=false;selfP.heldId=undefined;selfP.offId=undefined;selfP.heldM=selfP.offM=null;}
+  const ak=armor.map(a=>a?a.id:0).join(',');if(ak!==selfP.ark){selfP.ark=ak;dressAvatar(selfP.av,armor.map(a=>a?a.id:0));}
+  selfP.av.g.visible=true;selfP.av.label.visible=false;
+  const H=headPos(new V3());selfP.h.copy(H);selfP.ry=pl.yaw;selfP.tPt=pl.pitch;selfP.spd=Math.hypot(pl.vx,pl.vz);selfP.sn=!!pl.sneak;
+  selfP.it=held()?.id;selfP.oi=offh[0]?offh[0].id:0;selfP.bk=shieldUp?1:0;selfP.bt=0;selfP.mc=0;selfP.hs=0;poseAvatar(selfP,dt);
+  const F=new V3(0,0,-1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));const dir=camMode===1?F.clone().negate():F.clone();
+  let d=0;const P=new V3();for(let t=0.2;t<=4;t+=0.1){P.copy(H).addScaledVector(dir,t);if(boxHits(P.x-0.12,P.y-0.12,P.z-0.12,P.x+0.12,P.y+0.12,P.z+0.12))break;d=t;}
+  if(d<0.6){selfP.av.g.visible=false;return false;} // a wall right there: show first person instead of the inside of a block
+  viewCam.position.copy(H).addScaledVector(dir,d-0.15);viewCam.lookAt(H);
+  if(viewCam.fov!==camera.fov||viewCam.aspect!==camera.aspect){viewCam.fov=camera.fov;viewCam.aspect=camera.aspect;viewCam.updateProjectionMatrix();}
+  return true;}
 function sendPose(){
   const r3=v=>[Math.round(v.x*1000)/1000,Math.round(v.y*1000)/1000,Math.round(v.z*1000)/1000];
   const h=headPos(new V3());const e=new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()),'YXZ');
@@ -5495,7 +5533,7 @@ function sendPose(){
   if(mode==='vr'){const lh=hands.find(x=>x.side==='left'),rh=hands.find(x=>x.side==='right');l=lh?.src?lh.mesh.position:h;r=rh?.src?rh.mesh.position:h;}
   else{const fw=new V3(-Math.sin(e.y),0,-Math.cos(e.y)),rt=new V3(Math.cos(e.y),0,-Math.sin(e.y));
     l=h.clone().addScaledVector(fw,0.35).addScaledVector(rt,-0.25).add(new V3(0,-0.45,0));r=h.clone().addScaledVector(fw,0.35).addScaledVector(rt,0.25).add(new V3(0,-0.45,0));}
-  sendPose.n=(sendPose.n||0)+1;const msg={t:'p',id:net.myId,n:myName,h:[...r3(h),Math.round(e.y*100)/100],l:r3(l),r:r3(r),c:gameMode==='creative'?1:0,bt:boat?1:0,mc:cart?1:0,hs:horse?horse.vr+1:0,it:held()?.id,ar:armor.map(a=>a?a.id:0)};if(offh[0])msg.oi=offh[0].id;if(shieldUp)msg.bk=1;if(mode!=='vr'){msg.dk=1;msg.pt=Math.round(e.x*100)/100;}if(avDirty||sendPose.n%45===1){msg.av=AVS;avDirty=false;}
+  sendPose.n=(sendPose.n||0)+1;const msg={t:'p',id:net.myId,n:myName,h:[...r3(h),Math.round(e.y*100)/100],l:r3(l),r:r3(r),c:gameMode==='creative'?1:0,bt:boat?1:0,mc:cart?1:0,hs:horse?horse.vr+1:0,it:held()?.id,ar:armor.map(a=>a?a.id:0)};if(offh[0])msg.oi=offh[0].id;if(shieldUp)msg.bk=1;if(mode!=='vr'){msg.dk=1;msg.pt=Math.round(e.x*100)/100;if(pl.sneak)msg.sn=1;}if(avDirty||sendPose.n%45===1){msg.av=AVS;avDirty=false;}
   if(net.mode==='client')send(net.host,msg);else broadcast(msg);}
 let loopErrT=0;
 const PERF={n:0,ms:0,max:0};function safeLoop(now,frame){try{const t0=performance.now();autoQuality(now);loop(now,frame);const dt=performance.now()-t0;PERF.n++;PERF.ms+=dt;if(dt>PERF.max)PERF.max=dt;}catch(e){console.error('loop error',e);uiDirty=false;
