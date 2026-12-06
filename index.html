@@ -8688,6 +8688,11 @@ function start() {
   if (DESKTOP) desktopMode();
   teleport(SPAWN[0], SPAWN[1], 0);
   started = true;
+  // Quest app (immersive PWA): go straight into VR, the app icon tap counts as the user action
+  if (window.getDigitalGoodsService !== undefined && !DESKTOP) {
+    const goVR = () => { try { sc.enterVR(); } catch (e) { console.warn('auto enter VR failed', e); } };
+    if (sc.renderStarted) goVR(); else sc.addEventListener('renderstart', goVR, { once: true });
+  }
   // nothing in the lobby or the shop is ever skipped for being "off screen": a wrong guess at the edge of the
   // headset's wide view made things pop in at the sides
   buildGrassBlades(World.groups.lobby);
