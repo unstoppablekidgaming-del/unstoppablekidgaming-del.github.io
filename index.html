@@ -4891,6 +4891,7 @@ function buildMenus() {
   UI.botGo = button(pr.el, { x: -0.5, y: -1.1, w: 0.84, h: 0.3, label: 'Bot Match', color: '#ff8c1a', sub: 'vs AI monkeys', onClick: () => Bots.start() });
   UI.botSize = button(pr.el, { x: 0.19, y: -1.1, w: 0.44, h: 0.3, label: '1 v 1', color: '#2d7dff', sub: 'teams', onClick: () => { stats.botSize = BOT_SIZES[(BOT_SIZES.indexOf(Bots.size) + 1) % BOT_SIZES.length]; profileChanged(); } });
   UI.botLvl = button(pr.el, { x: 0.69, y: -1.1, w: 0.5, h: 0.3, label: 'Normal', color: '#3fae29', sub: 'level', onClick: () => { const L = Object.keys(BOT_LEVEL); stats.botLevel = L[(L.indexOf(Bots.level) + 1) % L.length]; profileChanged(); } });
+  UI.proBtn = button(pr.el, { x: 0, y: -0.8, w: 1.3, h: 0.17, label: 'Pro Moves course', color: '#1d4fa8', onClick: () => Pro.start() });   // v29
   drawPractice();
   profileListeners.push(drawPractice);
 
@@ -5024,12 +5025,12 @@ function drawProfile() {
 function drawPractice() {
   if (UI.botSize) { UI.botSize.set(Bots.size + ' v ' + Bots.size); UI.botLvl.set(Bots.level, { Easy: '#3fae29', Normal: '#ff8c1a', Hard: '#c0262d' }[Bots.level]); }
   if (UI.modeBtn) UI.modeBtn.set(MODES[playMode()], { normal: '#7a5af5', pens: '#c0262d', potato: '#ff8c1a', chaos: '#ff2fb0' }[playMode()]);
-  UI.practice.redraw('p' + stats.bestTargets + '|' + stats.bestKeepUps + '|' + (stats.bestKeepChal || 0), (g, W, H) => {
+  UI.practice.redraw('p' + Tips.i + '|' + stats.bestTargets + '|' + stats.bestKeepUps + '|' + (stats.bestKeepChal || 0), (g, W, H) => {
     const k = H / 2.7, y = v => (1.35 - v) * k;
     text(g, 'Targets ' + stats.bestTargets + '   Keep-ups ' + stats.bestKeepUps + '   Challenge ' + (stats.bestKeepChal || 0), W / 2, y(-0.2), 25, '#556677', 'center', 700, W - 60);
-    const help = ['HOW TO PLAY', 'Swing your hands down and push off the ground', 'Hit the ball with your hands or run into it', 'A: dash   X: gloves   Y: menu   Stick: turn'];
-    roundRect(g, 40, y(-0.3), W - 80, y(-0.9) - y(-0.3), 26); g.fillStyle = 'rgba(168,63,208,0.08)'; g.fill();
-    help.forEach((l, i) => text(g, l, W / 2, y(-0.42) + i * 0.135 * k, i ? 23 : 28, i ? '#334455' : '#a83fd0', 'center', i ? 600 : 900, W - 100));
+    roundRect(g, 40, y(-0.3), W - 80, y(-0.92) - y(-0.3), 26); g.fillStyle = 'rgba(168,63,208,0.08)'; g.fill();
+    text(g, 'COACH TIP', W / 2, y(-0.37), 24, '#a83fd0', 'center', 900);
+    wrapText(g, Tips.cur(), 64, y(-0.46), W - 128, 19, '#334455', 700, 24);
   });
 }
 function drawOnline(tierName, mine, status, online) {
@@ -5130,7 +5131,7 @@ const Leaders = {
     let changed = false;
     list.slice(0, 40).forEach(raw => {
       const e = this.clean(raw);
-      if (!e || (e.wk !== this.week() && e.pm !== this.month()) || e.id === stats.id) return;
+      if (!e || !this.fresh(e) || e.id === stats.id) return;
       const old = this.map[e.id];
       if (!old || e.t > old.t) { this.map[e.id] = e; changed = true; }
     });
@@ -5139,7 +5140,7 @@ const Leaders = {
   },
   prune() {
     const wk = this.week();
-    const pm = this.month(), keep = Object.values(this.map).filter(e => e.wk === wk || e.pm === pm).sort((a, b) => b.w - a.w || a.t - b.t).slice(0, 90);
+    const pm = this.month(), keep = Object.values(this.map).filter(e => e.wk === wk || e.pm === pm || this.fresh(e)).sort((a, b) => b.w - a.w || a.t - b.t).slice(0, 90);
     this.map = {}; keep.forEach(e => { this.map[e.id] = e; });
   },
   top(n) {
@@ -5170,15 +5171,15 @@ function bestOnline() {
 function showBoard() {
   checkWeek();
   // the podium is live: the top three this week stand on it
-  const top = Leaders.top(3);
+  const top = Ceremony.podium() || Leaders.top(3);
   [UI.first, UI.second, UI.third].forEach((cm, i) => {
     const e = top[i];
-    cm.drawIf(e ? e.id + e.name + e.w + e.rank : 'open' + i, (g, W, H) => {
+    cm.drawIf(e ? e.id + e.name + e.w + e.rank + (e.lbl || '') : 'open' + i, (g, W, H) => {
       roundRect(g, 4, 4, W - 8, H - 8, 30); g.fillStyle = 'rgba(255,255,255,0.92)'; g.fill();
       if (!e) { text(g, 'Open spot', W / 2, H / 2, 50, '#10231a', 'center', 800); return; }
       drawBadge(g, 70, H / 2, 50, rankFromName(e.rank));
       text(g, e.name + (e.id === stats.id ? ' (you)' : ''), 140, H * 0.36, 48, '#10231a', 'left', 900, W - 150);
-      text(g, e.w + (e.w === 1 ? ' win' : ' wins') + ' this week', 140, H * 0.72, 32, '#556677', 'left', 700);
+      text(g, e.lbl || e.w + (e.w === 1 ? ' win' : ' wins') + ' this week', 140, H * 0.72, 32, '#556677', 'left', 700);
     });
     const key = e ? e.id + JSON.stringify(e.id === stats.id ? myLook() : e.lk || {}) : '';
     if (UI.podiumFigs && UI.podiumKeys && UI.podiumKeys[i] === key) return;
@@ -5227,6 +5228,8 @@ function drawWeekly() {
 // ---------------- info corner: the empty corner across the shop path from the statue ----------------
 // News (what's new), who is online, the controls and how ranks work, on boards in an arc facing the plaza.
 const NEWS = [
+  ['v29', 'Knuckle Club board (behind PLAY ONLINE): login streak, cards, clans, story, tournaments, celebrations, clips and more'],
+  ['v29', 'Live matches board, TV camera, rematch button, room rules, weekend events, golden acorns, the Sky Garden'],
   ['v28', "UKG's new lobby: lots more trees, Settings moved, Play Online in the shop, new stadium lights. GreatSoccer is now Knuckle Kick!"],
   
   ['v26.2', 'Fixed: you can see other players again (lobby and matches)'],
@@ -5843,6 +5846,7 @@ function toggleMatchMenu() {
   items.push(['Music: ' + (stats.music === false ? 'Off' : 'On'), '#ff8c1a', () => { Music.setOn(stats.music === false); toast('Music ' + (stats.music === false ? 'off' : 'on')); }]);
   if (stats.music !== false) items.push(['Next song', '#d9822b', () => { Music.nextSong(); toast('Now playing: ' + Music.SONGS[Music.song].name, '#10231a', 2); }]);
   if (!DESKTOP && !Tutorial.active && MS.mode === 'lobby') items.push(['How to play (tutorial)', '#2c8a1f', () => Tutorial.start()]);
+  try { V29.menuItems(items); } catch (e) {}
   items.push(['Close', '#777777', () => {}]);
   const step = 0.2, H = 0.45 + items.length * step;
   const p = panel(R.scene, { x: at.x + look.x * 1.3, y: at.y - 0.1, z: at.z + look.z * 1.3, rot: Math.atan2(-look.x, -look.z) / DEG, w: 1.2, h: H, title: 'MENU', color: '#10231a' });
@@ -7481,7 +7485,7 @@ const Room = {
       case 'waiting': if (this.players.size >= 2) { this.phase = 'starting'; this.timer = 10; } break;
       case 'starting':
         if (this.players.size < 2) this.phase = 'waiting';
-        else if (this.timer <= 0) { this.assignTeams(); this.score = [0, 0]; this.clock = 180; this.overtime = false; if (this.mode() === 'pens') this.startPens(); else this.kickoff(true); }
+        else if (this.timer <= 0) { this.assignTeams(); this.score = [0, 0]; this.clock = Rules.len(this.ru); this.overtime = false; if (this.mode() === 'pens') this.startPens(); else this.kickoff(true); }
         break;
       case 'kickoff':
         if (this.timer <= 0) { this.phase = 'play'; Ball.frozen = false; Net.broadcast({ t: 'ev', e: 'whistle' }); }
@@ -7492,7 +7496,7 @@ const Room = {
         break;
       case 'goal':
         if (this.timer <= 0) {
-          if (this.overtime || this.score[0] >= 5 || this.score[1] >= 5) this.finish(this.score[0] > this.score[1] ? 'blue' : 'red', 'goals');
+          if (this.overtime || this.score[0] >= Rules.goals(this.ru) || this.score[1] >= Rules.goals(this.ru)) this.finish(this.score[0] > this.score[1] ? 'blue' : 'red', 'goals');
           else this.kickoff();
         }
         break;
@@ -7890,7 +7894,9 @@ const Lobby = {
     if (code.length < 4) { toast('Codes need 4 to 8 letters or numbers'); return; }
     if (cleanName(code) !== code) { toast('Pick a different code'); return; }
     const md = playMode();
-    this.join({ key: 'private-' + code, label: 'Room ' + code, ranked: false, code, createOnly: true, mode: md });
+    const ru = Rules.mine();
+    this.join({ key: 'private-' + code, label: 'Room ' + code, ranked: false, code, createOnly: true, mode: md, ru });
+    if (ru) KK.later(() => toast(Rules.describe(ru), '#7a5af5', 4), 2500);
     toast('Room code: ' + code + (md === 'normal' ? '' : ' (' + MODES[md] + ')') + '. Friends tap Join Code', '#ff4fa3', 6);
   },
   joinPrivate(code) {
@@ -8115,6 +8121,7 @@ const Net = {
           case 'k': Room.onKick(player.id, d.s, d.q); break;
           case 'look': player.look = cleanLook(d.look); if (d.name) player.name = cleanName(d.name) || player.name; if (d.rank) player.rank = rankFromName(d.rank).name; if (d.vid) player.vid = Voice.validVid(d.vid); if (d.pid) player.pid = Safety.validPid(d.pid); Room.sendRoster(); break;
           case 'ping': conn.send({ t: 'pong', c: d.c }); break;
+          case 'rm': Rematch.vote(player.id); break;
           case 'em': if (Emotes.valid(d.e) && now() - (player.emT || 0) > 1) { player.emT = now(); Net.broadcast({ t: 'ev', e: 'emote', by: player.id, em: d.e }); } break;
           case 'bye': try { conn.close(); } catch (e) {} break;
         }
@@ -8331,6 +8338,7 @@ const Plaza = {
         else if (d.t === 'look') { g.look = cleanLook(d.look); if (d.name) g.name = cleanName(d.name) || g.name; if (d.rank) g.rank = rankFromName(d.rank).name; if (d.vid) g.vid = Voice.validVid(d.vid); if (d.pid) g.pid = Safety.validPid(d.pid); this.sendRoster(); }
         else if (d.t === 'lb') { Leaders.merge(d.list); this.lbDirty = true; }
         else if (d.t === 'em' && Emotes.valid(d.e) && now() - (g.emT || 0) > 1) { g.emT = now(); this.relayEmote(g.id, d.e); }
+        else if (d.t === 'x') this.relayX(g, d);
         else if (d.t === 'bye') { try { conn.close(); } catch (e) {} }
       } catch (e) { console.warn(e); }
     });
@@ -8705,6 +8713,7 @@ function start() {
   setTimeout(() => Friends.start(), 1500);
   if (Voice.mode() !== 'off') setTimeout(() => Voice.askMic(), 1200);   // the browser asks once for the mic, before you put the headset view on   // join everyone else who is online in the lobby
   try { Editor.boot(); } catch (e) { console.warn('layout', e); }   // v28: UKG's layout
+  try { V29.build(); } catch (e) { console.warn('v29', e); }   // v29: Club board, live matches, Sky Garden, acorns
   Smooth.init(sc);   // v24: smooth lighting + night lamps
   // build every shader and upload every texture now, so nothing stutters the first time you see it
   try {
@@ -9247,7 +9256,7 @@ const Trophies = {
     this.group.children.slice().forEach(c => { this.group.remove(c); disposeGroup(c); });
     const B = new Builder();
     TROPHIES.forEach((t, i) => {
-      const row = Math.floor(i / 6), col = i % 6, y = [1.85, 1.25, 0.67][row], z = this.Z - this.W / 2 + 0.3 + col * 0.48, x = this.X - 0.02;
+      const row = Math.floor(i / 7), col = i % 7, y = [1.85, 1.25, 0.67, 0.08][row], z = this.Z - this.W / 2 + 0.25 + col * 0.417, x = this.X - 0.02;
       const on = got.includes(t[0]), c = on ? TROPHY_COL[t[4]] : '#3a3f47', k = on ? 'metal' : 'lam';
       B.cyl(k, [x, y + 0.03, z], 0.1, 0.06, on ? '#5a4632' : '#2a2e35', 10);
       B.cyl(k, [x, y + 0.13, z], 0.025, 0.14, c, 8);
@@ -10635,6 +10644,514 @@ const Editor = {
   },
   ensure() { if (!this.props) { const t0 = performance.now(); const n = this.scan(); console.log('editor: ' + n + ' things in ' + Math.round(performance.now() - t0) + ' ms'); } },
 };
+// v29 creator mode: the editing tools are for everyone on a computer now
+Object.assign(Editor, {
+  code() { return 'GSLAYOUT2 ' + JSON.stringify(this.layout()); },
+  // ---------------- picking: whatever the mouse is over ----------------
+  pick(ray) {
+    this.ensure();
+    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.layers.enableAll(); rc.far = 500;
+    rc.camera = this.cam || R.scene.camera;   // name tags (sprites) need a camera to be hit
+    rc.ray.copy(ray);
+    const roots = [World.groups.lobby, World.groups.hall, R.lobbyUI && R.lobbyUI.object3D, R.hallUI && R.hallUI.object3D].filter(g => g && g.visible);
+    const hits = rc.intersectObjects(roots, true);
+    for (const h of hits) {
+      if (!h.object.visible || (h.object.material && h.object.material.visible === false)) continue;
+      let m = h.object;
+      if (m.userData.vcPiece) m = m.parent;
+      const l = this.byMesh.get(m);
+      if (l && h.face) {
+        const vi = h.face.a; let lo = 0, hi = l.length - 1, f = null;
+        while (lo <= hi) { const mid = (lo + hi) >> 1, it = l[mid]; if (vi < it.a) hi = mid - 1; else if (vi >= it.a + it.n) lo = mid + 1; else { f = it; break; } }
+        if (f && f.prop.T.h) continue;
+        return { prop: f ? f.prop : null, point: h.point };   // no prop: a floor, a wall or a path
+      }
+      let found = null;
+      for (let o = h.object; o; o = o.parent) { const it = this.byObj.get(o); if (it) { found = it.prop; break; } }
+      if (found && !found.T.h) return { prop: found, point: h.point };
+      if (m.userData.prims) return { prop: null, point: h.point };
+    }
+    return { prop: null, point: null };
+  },
+  // ---------------- edits (undo and redo work on everything picked at once) ----------------
+  begin(list) { this.undo.push(list.map(p => [p, Object.assign({}, p.T)])); if (this.undo.length > 300) this.undo.shift(); this.redo = []; },
+  done() { this.save(); this.showSel(); this.info(); },
+  edit(fn) { const L = this.sel.slice(); if (!L.length) { this.say('Pick something first'); return; } this.begin(L); L.forEach(p => { const T = Object.assign({}, p.T); fn(T, p); this.setT(p, T); }); this.done(); },
+  swap(from, to) {
+    const e = from.pop(); if (!e) return false;
+    to.push(e.map(([p]) => [p, Object.assign({}, p.T)]));
+    e.forEach(([p, T]) => this.setT(p, T));
+    this.sel = e.map(([p]) => p).filter(p => !p.T.h); this.done(); return true;
+  },
+  undoLast() { this.say(this.swap(this.undo, this.redo) ? 'Undone' : 'Nothing to undo'); },
+  redoLast() { this.say(this.swap(this.redo, this.undo) ? 'Redone' : 'Nothing to redo'); },
+  resetSel() { this.edit((T, p) => { if (!p.added) Object.assign(T, this.T0()); else Object.assign(T, { r: 0, sx: 1, sy: 1, sz: 1 }); }); },
+  del() { if (!this.sel.length) return; const n = this.sel.length; this.edit(T => { T.h = 1; }); this.sel = []; this.done(); this.say('Deleted ' + n + (n > 1 ? ' things' : ' thing') + ' (Ctrl+Z brings it back)'); },
+  copy() { if (!this.sel.length) { this.say('Pick something to copy'); return; } this.clip = this.sel.map(p => ({ p, T: Object.assign({}, p.T) })); this.say('Copied ' + this.clip.length + (this.clip.length > 1 ? ' things' : ' thing') + ' (Ctrl+V to paste)'); },
+  paste(dx, dz) {
+    if (!this.clip) { this.say('Copy something first (Ctrl+C)'); return; }
+    const made = [];
+    if (dx === undefined) { this.pasteN = (this.pasteN || 0) + 1; dx = this.pasteN; dz = this.pasteN; }
+    this.clip.forEach(({ p, T }) => {
+      const T2 = Object.assign({}, T, { x: T.x + dx, z: T.z + dz, h: 1 });
+      const q = p.shape ? this.makeShape({ t: p.shape.t, m: p.shape.m, c: p.shape.c, size: p.shape.size }, T2) : this.copyOf(p, T2);
+      if (q) made.push(q);
+    });
+    if (!made.length) { this.say('That one can\'t be copied (it is a player figure)'); return; }
+    this.begin(made); made.forEach(q => this.setT(q, Object.assign({}, q.T, { h: 0 })));   // undo makes them vanish again
+    this.sel = made; this.done(); this.say('Pasted ' + made.length);
+  },
+  duplicate() { this.copy(); this.paste(); },
+  // add from the panel: put it where the middle of the screen looks at the ground
+  add(fn) {
+    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, 0), this.cam);
+    const hit = this.pick(rc.ray).point || this.planeHit(rc, 0) || this.orbit.target.clone();
+    const p = fn(hit); if (!p) return;
+    const T = Object.assign({}, p.T); p.T.h = 1;
+    this.begin([p]); T.h = 0; this.setT(p, T);
+    this.sel = [p]; this.done(); this.say('Added. Drag it where you want it');
+  },
+  addCopy(src) {
+    this.add(hit => { const q = this.copyOf(src, this.T0()); if (!q) return null; const T = this.T0(); T.x = this.snapV(hit.x - src.pv.x); T.z = this.snapV(hit.z - src.pv.z); T.y = hit.y - src.pv.y; q.T = T; this.setT(q, T); return q; });
+  },
+  addShape(sh) {
+    const [name, t, w, h, d] = sh, m = this.shapeMat || ED_MATS[0], col = t === 'glass' ? '#bfe6ff' : (this.shapeCol || m[2]);
+    this.add(hit => { const T = this.T0(); T.x = this.snapV(hit.x); T.z = this.snapV(hit.z); T.y = hit.y; return this.makeShape({ t, m: t === 'glass' ? 'clear' : m[1], c: col, size: [w, h, d], name }, T); });
+  },
+  relight() {
+    try {
+      const old = Smooth.grids.home, c = window.GS_LITE ? 0.6 : 0.4;
+      Smooth.grids.home = Smooth.bake({ x0: -47, x1: 66, y0: -0.8, y1: 47.5, z0: -21.5, z1: 30.5 }, c);
+      if (old && old.tex) old.tex.dispose();
+      const cur = Smooth.cur; Smooth.cur = null; Smooth.use(cur === 'pitch' ? 'pitch' : 'home');
+      this.say('Shadows redone for the new layout');
+    } catch (e) { this.say('Could not redo the shadows'); }
+  },
+  resetAll() {
+    this.ensure();
+    this.props.forEach(p => { if (p.added) { if (!p.T.h) this.setT(p, Object.assign({}, p.T, { h: 1 })); } else if (!this.same(p.T, this.T0())) this.setT(p, this.T0()); });
+    this.undo = []; this.redo = []; this.sel = []; this.done(); this.say('Everything is back where it started');
+  },
+  select(list, add) {
+    list = list.filter(Boolean);
+    if (add) { list.forEach(p => { const i = this.sel.indexOf(p); if (i >= 0) this.sel.splice(i, 1); else this.sel.push(p); }); }
+    else this.sel = list;
+    this.showSel(); this.info();
+    if (this.sel.length) { try { Sfx.click(); } catch (e) {} this.say(this.sel.length > 1 ? this.sel.length + ' things picked' : 'Picked. Drag it, or use the arrow, ring and corner box'); }
+  },
+  say(msg) { this.msg = msg; if (this.ui) this.ui.msg.textContent = msg || ''; },
+  selBox() { const b = new THREE.Box3(); this.sel.forEach(p => b.union(this.box(p))); return b; },
+  info() {
+    if (!this.ui) return;
+    const L = this.sel, el = this.ui.info;
+    if (!L.length) { el.innerHTML = 'Click something to pick it. Shift+click picks more.<br>Drag on empty ground to pick everything in a box.'; this.ui.look.style.display = 'none'; return; }
+    const b = this.selBox(), s = b.getSize(new V3()), c = b.getCenter(new V3());
+    let h = `<b>${L.length > 1 ? L.length + ' things picked' : (L[0].shape ? (L[0].shape.name || 'Shape') : L[0].added ? 'Copy' : 'Picked') + ' (' + L[0].items.length + ' parts)'}</b><br>`;
+    h += `Size ${s.x.toFixed(2)} × ${s.z.toFixed(2)} m, ${s.y.toFixed(2)} m tall<br>At x ${c.x.toFixed(2)}, z ${c.z.toFixed(2)}, bottom ${b.min.y.toFixed(2)} m`;
+    if (L.length === 1) {
+      const T = L[0].T;
+      h += `<br>Turned ${Math.round(T.r)}°<div class="dims">` + [['W', 'sx'], ['L', 'sz'], ['H', 'sy']].map(([l, k]) => `${l} <input data-k="${k}" type="number" step="0.05" min="0.05" value="${(L[0].shape ? L[0].shape.size[{ sx: 0, sy: 1, sz: 2 }[k]] * T[k] : T[k]).toFixed(2)}">`).join(' ') + (L[0].shape ? ' m' : ' ×') + '</div>';
+    }
+    el.innerHTML = h;
+    el.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+      const k = inp.dataset.k, p = this.sel[0]; if (!p) return; let v = parseFloat(inp.value); if (!(v > 0)) return;
+      if (p.shape) v = v / p.shape.size[{ sx: 0, sy: 1, sz: 2 }[k]];
+      this.edit(T => { T[k] = clamp(v, 0.02, 40); });
+    }));
+    this.ui.look.style.display = L.some(p => p.shape) ? 'flex' : 'none';
+  },
+  // ---------------- the yellow box and its handles (like Tinkercad: arrow on top lifts, ring turns, white corner box sizes) ----------------
+  gizmo() {
+    const g = new THREE.Group(); g.userData.edSkip = 1; g.userData.noCull = 1;
+    const top = (o, ro) => { o.renderOrder = ro || 1000; o.material.depthTest = false; o.material.transparent = true; o.userData.noCull = 1; o.frustumCulled = false; return o; };
+    this.helper = top(new THREE.Box3Helper(new THREE.Box3(), 0xffd23f));
+    const cone = top(new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 20), new THREE.MeshBasicMaterial({ color: '#111111' })), 1002); cone.userData.handle = 'lift';
+    const ring = top(new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 64), new THREE.MeshBasicMaterial({ color: '#2d7dff' })), 1001); ring.rotation.x = Math.PI / 2; ring.userData.handle = 'turn';
+    const tick = top(new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: '#2d7dff' })), 1002); tick.userData.handle = 'turn';
+    const cube = top(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color: '#ffffff' })), 1002); cube.userData.handle = 'size';
+    const cubeE = top(new THREE.LineSegments(new THREE.EdgesGeometry(cube.geometry), new THREE.LineBasicMaterial({ color: '#111111' })), 1003); cube.add(cubeE);
+    // the box you draw by dragging on empty ground
+    g.add(this.helper, cone, ring, tick, cube);
+    this.gz = { g, cone, ring, tick, cube, handles: [cone, ring, tick, cube] };
+    this.boxes = new THREE.Group(); this.boxes.userData.edSkip = 1;
+    R.scene.object3D.add(g, this.boxes);
+  },
+  showSel() {
+    if (!this.gz) return;
+    const L = this.sel.filter(p => !p.T.h), on = !!(this.on && L.length);
+    this.sel = L;
+    this.gz.g.visible = on;
+    // a thin yellow box round each picked thing when there are several
+    while (this.boxes.children.length > L.length) { const h = this.boxes.children.pop(); h.geometry.dispose(); }
+    this.boxes.visible = on && L.length > 1;
+    if (!on) return;
+    L.forEach((p, i) => {
+      let h = this.boxes.children[i];
+      if (!h) { h = new THREE.Box3Helper(new THREE.Box3(), 0xffe9a8); h.material.depthTest = false; h.material.transparent = true; h.renderOrder = 999; h.userData.noCull = 1; this.boxes.add(h); }
+      h.box.copy(this.box(p));
+    });
+    const b = this.selBox(), c = b.getCenter(new V3()), s = b.getSize(new V3());
+    this.helper.box.copy(b).expandByScalar(0.03);
+    const d = this.cam ? this.cam.position.distanceTo(c) : 20, k = Math.max(0.35, d * 0.03);
+    this.gz.cone.position.set(c.x, b.max.y + 0.5 * k, c.z); this.gz.cone.scale.setScalar(k);
+    const rr = Math.max(s.x, s.z) * 0.5 + 0.6 * k;
+    this.gz.ring.position.set(c.x, b.min.y + 0.03, c.z); this.gz.ring.scale.set(rr, rr, k);
+    const a = (L.length === 1 ? L[0].T.r : 0) * DEG; this.gz.tick.position.set(c.x + Math.sin(a) * rr, b.min.y + 0.03, c.z + Math.cos(a) * rr); this.gz.tick.scale.setScalar(k);
+    this.gz.cube.visible = L.length === 1; this.gz.cube.position.set(b.max.x, b.max.y, b.max.z); this.gz.cube.scale.setScalar(k);
+  },
+  // ---------------- the flying camera ----------------
+  view(kind) {
+    const O = this.orbit;
+    if (kind === 'top') { O.pitch = 89.5 * DEG; }
+    else if (kind === 'home') { O.target.set(9, 0, 4); O.dist = 75; O.yaw = 0.35; O.pitch = 52 * DEG; }
+    else if (kind === 'shop') { O.target.set(HALL, 0, 0); O.dist = 42; O.yaw = 0.3; O.pitch = 58 * DEG; }
+    else if (kind === 'focus' && this.sel.length) { const b = this.selBox(); b.getCenter(O.target); O.dist = Math.max(4, b.getSize(new V3()).length() * 2.2); }
+    this.placeCam();
+  },
+  placeCam() {
+    const O = this.orbit, c = this.cam;
+    O.pitch = clamp(O.pitch, 3 * DEG, 89.5 * DEG); O.dist = clamp(O.dist, 1.2, 260);
+    c.position.set(O.target.x + Math.sin(O.yaw) * Math.cos(O.pitch) * O.dist, O.target.y + Math.sin(O.pitch) * O.dist, O.target.z + Math.cos(O.yaw) * Math.cos(O.pitch) * O.dist);
+    c.lookAt(O.target); c.updateMatrixWorld();
+    this.showSel();
+  },
+  ndc(e) { const r = R.scene.canvas.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); },
+  ray(e) { const rc = this._mr || (this._mr = new THREE.Raycaster()); rc.setFromCamera(this.ndc(e), this.cam); return rc; },
+  planeHit(rc, y) { const t = (y - rc.ray.origin.y) / rc.ray.direction.y; return t > 0 && isFinite(t) ? rc.ray.at(t, new V3()) : null; },
+  snapV(v) { return this.snap > 0 ? Math.round(v / this.snap) * this.snap : v; },
+  // ---------------- mouse ----------------
+  down(e) {
+    e.preventDefault();
+    const rc = this.ray(e);
+    const m = this.mouse = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, b: e.button, moved: false };
+    if (e.button === 2 || e.button === 1 || (e.button === 0 && this.spaceHeld)) { m.mode = (e.button === 1 || e.shiftKey || this.spaceHeld) ? 'pan' : 'orbit'; return; }
+    const L = this.sel;
+    if (L.length) {
+      const h = rc.intersectObjects(this.gz.handles.filter(o => o.visible), false)[0];
+      if (h) {
+        const b = this.selBox(), c = b.getCenter(new V3());
+        this.begin(L); m.mode = h.object.userData.handle; m.Ts = L.map(p => Object.assign({}, p.T)); m.c = c; m.b0 = b;
+        if (m.mode === 'lift') { const n = new V3().subVectors(this.cam.position, c).setY(0); if (n.lengthSq() < 1e-6) n.set(0, 0, 1); n.normalize(); m.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, c); m.start = rc.ray.intersectPlane(m.plane, new V3()); }
+        else if (m.mode === 'turn') { const q = this.planeHit(rc, b.min.y) || c.clone(); m.a0 = Math.atan2(q.x - c.x, q.z - c.z); }
+        else { const q = this.planeHit(rc, b.max.y) || b.max.clone(); m.d0 = Math.max(0.05, Math.hypot(q.x - c.x, q.z - c.z)); }
+        return;
+      }
+    }
+    const hit = this.pick(rc.ray);
+    if (hit.prop) {
+      if (e.shiftKey) { this.select([hit.prop], true); m.mode = 'none'; return; }
+      if (!L.includes(hit.prop)) this.select([hit.prop]);
+      this.begin(this.sel); m.mode = 'drag'; m.Ts = this.sel.map(p => Object.assign({}, p.T)); m.yp = hit.point.y; m.start = hit.point.clone();
+    } else { m.mode = 'box'; m.add = e.shiftKey; }
+  },
+  move(e) {
+    const m = this.mouse; if (!m) return;
+    const dx = e.clientX - m.x, dy = e.clientY - m.y;
+    if (Math.abs(e.clientX - m.x0) + Math.abs(e.clientY - m.y0) > 4) m.moved = true;
+    const O = this.orbit;
+    if (m.mode === 'orbit') { O.yaw -= dx * 0.006; O.pitch += dy * 0.005; m.x = e.clientX; m.y = e.clientY; this.placeCam(); return; }
+    if (m.mode === 'pan') {
+      const k = O.dist * 0.0016, fw = new V3(Math.sin(O.yaw), 0, Math.cos(O.yaw)), rt = new V3(fw.z, 0, -fw.x);
+      O.target.addScaledVector(rt, -dx * k).addScaledVector(fw, -dy * k); m.x = e.clientX; m.y = e.clientY; this.placeCam(); return;
+    }
+    if (m.mode === 'box') {
+      const s = this.ui.rect.style; s.display = m.moved ? 'block' : 'none';
+      s.left = Math.min(m.x0, e.clientX) + 'px'; s.top = Math.min(m.y0, e.clientY) + 'px'; s.width = Math.abs(e.clientX - m.x0) + 'px'; s.height = Math.abs(e.clientY - m.y0) + 'px';
+      return;
+    }
+    if (!m.Ts) return;
+    const L = this.sel, rc = this.ray(e);
+    if (m.mode === 'drag') {
+      const q = this.planeHit(rc, m.yp); if (!q) return;
+      const ox = this.snapV(q.x - m.start.x), oz = this.snapV(q.z - m.start.z);
+      L.forEach((p, i) => this.setT(p, Object.assign({}, m.Ts[i], { x: m.Ts[i].x + ox, z: m.Ts[i].z + oz })));
+    } else if (m.mode === 'lift') {
+      const q = rc.ray.intersectPlane(m.plane, new V3()); if (!q || !m.start) return;
+      const oy = this.snapV(q.y - m.start.y);
+      L.forEach((p, i) => this.setT(p, Object.assign({}, m.Ts[i], { y: m.Ts[i].y + oy })));
+    } else if (m.mode === 'turn') {
+      const q = this.planeHit(rc, m.b0.min.y); if (!q) return;
+      const st = e.shiftKey ? 1 : 15, da = Math.round((Math.atan2(q.x - m.c.x, q.z - m.c.z) - m.a0) / DEG / st) * st, a = da * DEG, cs = Math.cos(a), sn = Math.sin(a);
+      L.forEach((p, i) => {
+        const T = Object.assign({}, m.Ts[i]); T.r = ((T.r + da) % 360 + 360) % 360;
+        if (L.length > 1) {   // several things turn round their shared middle
+          const px = p.pv.x + T.x - m.c.x, pz = p.pv.z + T.z - m.c.z;
+          T.x = m.c.x + px * cs + pz * sn - p.pv.x; T.z = m.c.z - px * sn + pz * cs - p.pv.z;
+        }
+        this.setT(p, T);
+      });
+    } else if (m.mode === 'size') {
+      const q = this.planeHit(rc, m.b0.max.y); if (!q) return;
+      const k = Math.hypot(q.x - m.c.x, q.z - m.c.z) / m.d0, T0 = m.Ts[0], f = v => clamp(Math.round(v * k / 0.05) * 0.05, 0.05, 40);
+      this.setT(L[0], Object.assign({}, T0, { sx: f(T0.sx), sy: f(T0.sy), sz: f(T0.sz) }));
+    }
+    this.showSel(); if ((this._ik = (this._ik || 0) + 1) % 3 === 0) this.info();
+  },
+  up(e) {
+    const m = this.mouse; this.mouse = null; if (!m) return;
+    if (m.mode === 'box') {
+      this.ui.rect.style.display = 'none';
+      if (!m.moved) { if (!m.add) this.select([]); return; }
+      const x0 = Math.min(m.x0, e.clientX), x1 = Math.max(m.x0, e.clientX), y0 = Math.min(m.y0, e.clientY), y1 = Math.max(m.y0, e.clientY), r = R.scene.canvas.getBoundingClientRect();
+      const inside = this.props.filter(p => {
+        if (p.T.h) return false;
+        const c = this.box(p).getCenter(new V3()).project(this.cam); if (c.z > 1) return false;
+        const sx = r.left + (c.x + 1) / 2 * r.width, sy = r.top + (1 - c.y) / 2 * r.height;
+        return sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
+      });
+      if (m.add) this.select(inside.filter(p => !this.sel.includes(p)), true); else this.select(inside);
+      return;
+    }
+    if (m.Ts) {
+      const top = this.undo[this.undo.length - 1];
+      if (top && top.every(([p, T]) => this.same(p.T, T))) this.undo.pop();   // just a click: nothing to undo
+      else this.done();
+    }
+  },
+  wheel(e) { e.preventDefault(); this.orbit.dist *= Math.pow(1.0015, e.deltaY); this.placeCam(); },
+  key(e) {
+    const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    e.stopImmediatePropagation();
+    if (e.type === 'keyup') { if (k === ' ') this.spaceHeld = false; this.held[k] = false; return; }
+    e.preventDefault();
+    if (ctrl && k === 'z') return e.shiftKey ? this.redoLast() : this.undoLast();
+    if (ctrl && k === 'y') return this.redoLast();
+    if (ctrl && k === 'c') return this.copy();
+    if (ctrl && k === 'v') return this.paste();
+    if (ctrl && k === 'd') return this.duplicate();
+    if (ctrl && k === 'a') return this.select(this.props.filter(p => p.added && !p.T.h));
+    if (k === 'escape') return this.sel.length ? this.select([]) : this.toggle(false);
+    if (k === 'delete' || k === 'backspace') return this.del();
+    if (k === ' ') { this.spaceHeld = true; return; }
+    if (k === 'f') return this.view('focus');
+    if (k === 't') return this.view('top');
+    if (k === 'h') return this.view('home');
+    const st = (e.shiftKey ? 4 : 1) * (this.snap || 0.05);
+    if (this.sel.length && /^arrow/.test(k)) {
+      const O = this.orbit, fw = new V3(-Math.sin(O.yaw), 0, -Math.cos(O.yaw));
+      // like Tinkercad: arrows slide along the ground the way you look (snapped to the nearest straight line); Ctrl+up/down lifts
+      if (ctrl && (k === 'arrowup' || k === 'arrowdown')) return this.edit(T => { T.y += (k === 'arrowup' ? 1 : -1) * st; });
+      const ax = Math.abs(fw.x) > Math.abs(fw.z) ? new V3(Math.sign(fw.x), 0, 0) : new V3(0, 0, Math.sign(fw.z)), ar = new V3(-ax.z, 0, ax.x);
+      const d = k === 'arrowup' ? ax : k === 'arrowdown' ? ax.clone().negate() : k === 'arrowright' ? ar : ar.clone().negate();
+      return this.edit(T => { T.x += d.x * st; T.z += d.z * st; });
+    }
+    if (this.sel.length && (k === 'q' || k === 'e')) return this.edit(T => { T.r = ((T.r + (k === 'q' ? 15 : -15)) % 360 + 360) % 360; });
+    if (this.sel.length && (k === '+' || k === '=' || k === '-')) return this.edit(T => { const f = k === '-' ? 1 / 1.1 : 1.1; T.sx = clamp(T.sx * f, 0.05, 40); T.sy = clamp(T.sy * f, 0.05, 40); T.sz = clamp(T.sz * f, 0.05, 40); });
+    this.held[k] = true;   // WASD slides the camera
+  },
+  tick(dt) {
+    if (!this.on) return;
+    const O = this.orbit, h = this.held, sp = O.dist * 0.9 * Math.min(dt, 0.05);
+    const fw = new V3(-Math.sin(O.yaw), 0, -Math.cos(O.yaw)), rt = new V3(-fw.z, 0, fw.x);
+    let moved = false;
+    if (h.w) { O.target.addScaledVector(fw, sp); moved = true; } if (h.s) { O.target.addScaledVector(fw, -sp); moved = true; }
+    if (h.d) { O.target.addScaledVector(rt, sp); moved = true; } if (h.a) { O.target.addScaledVector(rt, -sp); moved = true; }
+    if (moved) this.placeCam();
+  },
+  // ---------------- the Add panel: every object already in the game, and basic shapes ----------------
+  library() {
+    if (this.lib) return this.lib;
+    // one of each kind of thing (the same size, the same number of parts and materials count as the same thing)
+    const seen = new Map();
+    this.props.forEach(p => {
+      if (p.added || this.hasSkin(p)) return;
+      const s = p.box0.getSize(new V3()), mats = [...new Set(p.items.map(it => it.kind === 'p' ? it.mesh.name : 'o'))].sort().join('+');
+      const key = p.area + '|' + [s.x, s.y, s.z].map(v => Math.round(v * 5)).join(',') + '|' + p.items.length + '|' + mats;
+      const e = seen.get(key); if (e) e.n++; else seen.set(key, { p, n: 1, area: p.area, vol: s.x * s.y * s.z, s });
+    });
+    const list = [...seen.values()].filter(e => e.s.y > 0.12 || e.s.x * e.s.z > 0.2);
+    list.sort((a, b) => b.n - a.n || b.vol - a.vol);
+    return (this.lib = list);
+  },
+  // a little picture of a thing, drawn on its own against a light background
+  thumb(p) {
+    const W = 96, rd = R.scene.renderer;
+    if (!this.th) {
+      this.th = { rt: new THREE.WebGLRenderTarget(W, W), scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(35, 1, 0.05, 200), cv: document.createElement('canvas'), buf: new Uint8Array(W * W * 4) };
+      const S = this.th.scene; S.background = new THREE.Color('#e9eef6');
+      S.add(new THREE.HemisphereLight('#ffffff', '#8a7a6a', 2.2)); const d = new THREE.DirectionalLight('#ffffff', 1.4); d.position.set(2, 4, 3); S.add(d);
+      this.th.cv.width = this.th.cv.height = W;
+    }
+    const T = this.th, grp = new THREE.Group();
+    p.items.forEach(it => {
+      if (it.kind === 'p') { const m = new THREE.Mesh(it.mesh.geometry, it.mesh.material); m.geometry = new THREE.BufferGeometry(); const A = it.mesh.geometry.attributes; ['position', 'normal', 'uv', 'color'].forEach(k => { if (A[k]) m.geometry.setAttribute(k, A[k]); }); m.geometry.setDrawRange(it.a, it.n); grp.add(m); }
+      else { const c = it.obj.clone(true); it.obj.updateMatrixWorld(true); c.matrixAutoUpdate = false; c.matrix.copy(it.obj.matrixWorld); c.visible = true; grp.add(c); }
+    });
+    const b = this.box(p), c = b.getCenter(new V3()), r = Math.max(0.2, b.getSize(new V3()).length() / 2);
+    T.cam.position.set(c.x + r * 1.9, c.y + r * 1.4, c.z + r * 2.3); T.cam.lookAt(c); T.cam.updateMatrixWorld();
+    T.scene.add(grp);
+    const xr = rd.xr.enabled, was = rd.getRenderTarget();
+    rd.xr.enabled = false; rd.setRenderTarget(T.rt); rd.clear(); rd.render(T.scene, T.cam); rd.readRenderTargetPixels(T.rt, 0, 0, W, W, T.buf); rd.setRenderTarget(was); rd.xr.enabled = xr;
+    T.scene.remove(grp);   // (the little views share the map's own vertex data, so nothing is freed here)
+    const g = T.cv.getContext('2d'), img = g.createImageData(W, W);
+    for (let y = 0; y < W; y++) img.data.set(T.buf.subarray((W - 1 - y) * W * 4, (W - y) * W * 4), y * W * 4);   // the picture comes out upside down
+    g.putImageData(img, 0, 0);
+    return T.cv.toDataURL('image/png');
+  },
+  openAdd(tab) {
+    const box = this.ui.add; box.style.display = 'flex';
+    tab = tab || this.addTab || 'shapes'; this.addTab = tab;
+    box.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+    const grid = box.querySelector('.grid'), mats = box.querySelector('.mats'); grid.innerHTML = ''; mats.style.display = tab === 'shapes' ? 'flex' : 'none';
+    if (tab === 'shapes') {
+      ED_SHAPES.forEach(sh => { const b = document.createElement('button'); b.className = 'it'; b.innerHTML = `<div class="ic">${{ box: '⬛', glass: '🪟', window: '🪟', cyl: '🛢️', sphere: '⚪', cone: '🔺', steps: '🪜', arch: '⛩️', fence: '🚧' }[sh[1]] || '⬛'}</div>${sh[0]}`; b.onclick = () => this.addShape(sh); grid.appendChild(b); });
+      return;
+    }
+    const L = this.library().filter(e => e.area === (tab === 'shop' ? 'hall' : 'lobby'));
+    L.forEach(e => {
+      const b = document.createElement('button'); b.className = 'it';
+      const im = document.createElement('img'); b.appendChild(im);
+      const t = document.createElement('div'); t.textContent = e.s.x.toFixed(1) + '×' + e.s.z.toFixed(1) + '×' + e.s.y.toFixed(1) + ' m' + (e.n > 1 ? ' · ' + e.n + ' in map' : ''); b.appendChild(t);
+      b.onclick = () => this.addCopy(e.p); b.onmouseenter = () => this.say('Click to add a copy of this to the map');
+      grid.appendChild(b); e.btn = im;
+    });
+    // pictures are drawn a few at a time so the panel opens straight away
+    const todo = L.filter(e => !e.img); let i = 0;
+    L.forEach(e => { if (e.img) e.btn.src = e.img; });
+    const step = () => { if (box.style.display === 'none' || this.addTab !== tab) return; for (let k = 0; k < 6 && i < todo.length; k++, i++) { const e = todo[i]; try { e.img = this.thumb(e.p); e.btn.src = e.img; } catch (er) { console.warn('thumb', er); } } if (i < todo.length) setTimeout(step, 16); };
+    step();
+  },
+  // ---------------- going in and out of the editor ----------------
+  toggle(on) {
+    on = on === undefined ? !this.on : on;
+    if (on === this.on) return;
+    const sc = R.scene;
+    if (on) {
+      this.ensure();
+      if (!this.gz) this.gizmo();
+      try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
+      Desk.keys = {}; this.held = {};
+      this.playCam = sc.camera;
+      const cv = sc.canvas;
+      this.cam = this.cam || new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
+      this.cam.aspect = cv.clientWidth / Math.max(1, cv.clientHeight); this.cam.updateProjectionMatrix();
+      if (!this.orbit) { this.orbit = { target: new V3(), dist: 75, yaw: 0.35, pitch: 52 * DEG }; const pos = R.rig.object3D.position; this.view(areaAt(pos.x, pos.z) === 'hall' ? 'shop' : 'home'); }
+      sc.camera = this.cam; this.placeCam();
+      this.rigVis = R.rig.object3D.visible; R.rig.object3D.visible = false;
+      this.cullWas = ViewCull.on; ViewCull.on = false;   // see everything from up here
+      this.grid.visible = this.gridOn !== false;
+      this.hid = ['#mods', '#modsBtn', '.a-enter-vr', '.a-enter-ar'].map(q => document.querySelector(q)).filter(Boolean).map(el => [el, el.style.display]); this.hid.forEach(([el]) => { el.style.display = 'none'; });
+      // no fog up here, and the sky follows the camera
+      sc.object3D.onBeforeRender = () => { const f = sc.object3D.fog; if (f) { if (f.isFogExp2) f.density = 0; else { f.near = 1e5; f.far = 2e5; } } if (World.sky) World.sky.position.set(this.cam.position.x, 0, this.cam.position.z); };
+      this.ui.root.style.display = 'block'; this.ui.btn.classList.add('on'); this.ui.btn.textContent = '🎮 Back to the game';
+      this.on = true; this.showSel(); this.info();
+      this.say('Map editor: you are the mouse. Click a thing to pick it, or press Add.');
+    } else {
+      sc.camera = this.playCam || sc.camera;
+      R.rig.object3D.visible = this.rigVis !== false;
+      ViewCull.on = this.cullWas !== false;
+      sc.object3D.onBeforeRender = () => {};
+      (this.hid || []).forEach(([el, d]) => { el.style.display = d; });
+      try { DayNight.tick(areaAt(R.rig.object3D.position.x, R.rig.object3D.position.z)); } catch (e) {}
+      this.grid.visible = false; this.ui.add.style.display = 'none';
+      this.ui.root.style.display = 'none'; this.ui.btn.classList.remove('on'); this.ui.btn.textContent = '✏️ Edit map';
+      this.mouse = null; this.held = {}; this.on = false; this.showSel();
+    }
+  },
+  buildUI() {
+    // the workplane grid (1 m squares, a stronger line every 5 m)
+    this.grid = new THREE.Group(); this.grid.visible = false; this.grid.userData.edSkip = 1; this.grid.userData.noCull = 1;
+    const g1 = new THREE.GridHelper(130, 130, 0x2d7dff, 0x5a6b8c); g1.material.transparent = true; g1.material.opacity = 0.18; g1.material.depthWrite = false;
+    const g5 = new THREE.GridHelper(130, 26, 0x2d7dff, 0x2d7dff); g5.material.transparent = true; g5.material.opacity = 0.35; g5.material.depthWrite = false;
+    [g1, g5].forEach(g => { g.position.set(9.5, 0.06, 4.5); g.userData.noCull = 1; this.grid.add(g); });
+    R.scene.object3D.add(this.grid);
+    const css = `
+    #ged{position:fixed;right:12px;top:10px;z-index:9300;font:800 14px system-ui,Roboto,Arial,sans-serif;padding:8px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:rgba(16,24,40,.75);color:#fff;cursor:pointer;user-select:none}
+    #ged.on{background:#ffd23f;color:#111}
+    #gedr{display:none}
+    #gedov{position:fixed;inset:0;z-index:9100;cursor:default}
+    #gedbar{position:fixed;top:10px;left:12px;right:200px;z-index:9200;display:flex;gap:6px;flex-wrap:wrap;background:rgba(10,16,30,.82);padding:7px;border-radius:14px}
+    #gedbar button,#gedadd button{font:800 13px system-ui,Roboto,Arial,sans-serif;height:34px;padding:0 11px;border-radius:9px;border:0;background:#2d7dff;color:#fff;cursor:pointer}
+    #gedbar button:hover,#gedadd button:hover{filter:brightness(1.15)} #gedbar button.k{background:#5a6b8c} #gedbar button.r{background:#c0262d} #gedbar button.y{background:#3fae29} #gedbar button.o{background:#ff8c1a}
+    #gedinfo{position:fixed;left:12px;bottom:12px;z-index:9200;background:rgba(10,16,30,.82);color:#fff;font:600 13px/1.5 system-ui,Arial;padding:10px 14px;border-radius:12px;max-width:360px}
+    #gedinfo .dims{margin-top:4px} #gedinfo input{width:58px;font:700 13px system-ui;border-radius:6px;border:0;padding:3px 5px}
+    #gedlook{display:none;position:fixed;left:12px;bottom:150px;z-index:9200;background:rgba(10,16,30,.82);padding:8px;border-radius:12px;flex-wrap:wrap;gap:5px;max-width:360px}
+    #gedlook button{font:700 12px system-ui;height:28px;padding:0 8px;border-radius:7px;border:0;background:#5a6b8c;color:#fff;cursor:pointer}
+    #gedlook .sw{width:24px;height:24px;padding:0;border:2px solid #fff}
+    #gedmsg{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9200;color:#ffe9a8;font:800 15px system-ui,Arial;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+    #gedkeys{position:fixed;right:12px;bottom:12px;z-index:9200;background:rgba(10,16,30,.82);color:#cfd8e6;font:600 12px/1.5 system-ui,Arial;padding:10px 14px;border-radius:12px}
+    #gedrect{position:fixed;display:none;border:2px dashed #ffd23f;background:rgba(255,210,63,.12);z-index:9150;pointer-events:none}
+    #gedadd{position:fixed;right:12px;top:64px;bottom:200px;width:330px;z-index:9250;background:rgba(10,16,30,.92);border-radius:14px;padding:10px;display:none;flex-direction:column;gap:8px;color:#fff;font:800 14px system-ui,Arial}
+    #gedadd .tabs{display:flex;gap:6px} #gedadd .tabs button{flex:1;background:#5a6b8c} #gedadd .tabs button.on{background:#ffd23f;color:#111}
+    #gedadd .grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start}
+    #gedadd .it{height:auto!important;padding:5px!important;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 11px system-ui!important;background:#1e2a44!important}
+    #gedadd .it img{width:88px;height:88px;border-radius:8px;background:#e9eef6}
+    #gedadd .it .ic{font-size:34px;line-height:52px}
+    #gedadd .mats{display:flex;flex-wrap:wrap;gap:4px} #gedadd .mats button{height:26px;font:700 11px system-ui;padding:0 7px;background:#5a6b8c} #gedadd .mats button.on{background:#ffd23f;color:#111}
+    #gedadd .mats .sw{width:22px;height:22px;padding:0;border:2px solid #fff}
+    #gedc{position:fixed;inset:0;z-index:9600;background:rgba(10,16,30,.88);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font:800 16px system-ui,Arial}
+    #gedc textarea{width:min(640px,86vw);height:40vh;font:12px monospace;border-radius:10px;padding:8px}
+    #gedc button{font:800 16px system-ui,Arial;padding:10px 26px;border-radius:10px;border:0;background:#2d7dff;color:#fff;cursor:pointer}`;
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    const mk = (tag, id, html, parent) => { const e = document.createElement(tag); if (id) e.id = id; if (html) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
+    const stop = el => { ['mousedown', 'wheel', 'contextmenu'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation())); return el; };
+    const btn = mk('div', 'ged', '✏️ Edit map');
+    const root = mk('div', 'gedr');
+    const ov = mk('div', 'gedov', '', root);
+    const bar = stop(mk('div', 'gedbar', '', root));
+    const info = stop(mk('div', 'gedinfo', '', root));
+    const look = stop(mk('div', 'gedlook', '', root));
+    const msg = mk('div', 'gedmsg', '', root);
+    const rect = mk('div', 'gedrect', '', root);
+    stop(mk('div', 'gedkeys', '<b>Mouse</b>: click = pick · Shift+click = pick more<br>Drag a thing = move · Drag empty ground = box pick<br>Right-drag = look around · Scroll = zoom<br>Middle-drag / Shift+right-drag = slide the view<br><b>Keys</b>: WASD slide the view · arrows move it<br>Ctrl+↑↓ lift · Q/E turn · +/− size · Del delete<br>Ctrl+C copy · Ctrl+V paste · Ctrl+D duplicate<br>Ctrl+Z undo · Ctrl+Y redo · F focus · T top · H home', root));
+    const B = (label, cls, fn, parent) => { const b = mk('button', null, label, parent || bar); if (cls) b.className = cls; b.addEventListener('click', e => { e.stopPropagation(); fn(b); }); return b; };
+    B('➕ Add', 'o', () => { this.ui.add.style.display === 'flex' ? (this.ui.add.style.display = 'none') : this.openAdd(); });
+    B('↩ Undo', 'k', () => this.undoLast());
+    B('↪ Redo', 'k', () => this.redoLast());
+    B('📄 Copy', 'k', () => this.copy());
+    B('📋 Paste', 'k', () => this.paste());
+    B('🗑 Delete', 'r', () => this.del());
+    B('Reset it', 'k', () => this.resetSel());
+    B('Snap 25 cm', 'k', b => { const S = [0, 0.05, 0.1, 0.25, 0.5, 1]; this.snap = S[(S.indexOf(this.snap) + 1) % S.length]; b.textContent = 'Snap ' + (this.snap === 0 ? 'off' : this.snap < 1 ? Math.round(this.snap * 100) + ' cm' : '1 m'); });
+    B('⬆ Top', '', () => this.view('top'));
+    B('🏠 Lobby', '', () => this.view('home'));
+    B('🛒 Shop', '', () => this.view('shop'));
+    B('🔍 Focus', '', () => this.view('focus'));
+    B('# Grid', 'k', () => { this.gridOn = !this.grid.visible; this.grid.visible = this.gridOn; });
+    B('💡 Shadows', 'k', () => this.relight());
+    B('💾 Copy layout', 'y', () => this.showCode());
+    B('Reset all', 'r', () => { if (!this._sure) { this._sure = true; this.say('Press Reset all again to put EVERYTHING back'); setTimeout(() => { this._sure = false; }, 4000); return; } this._sure = false; this.resetAll(); });
+    // material and colour for shapes you added
+    look.innerHTML = '<div style="width:100%;color:#ffe9a8;font:800 12px system-ui">Shape look</div>';
+    ED_MATS.forEach(m => B(m[0], '', () => this.recolor(m[1], null), look));
+    ED_COLORS.forEach(c => { const b = B('', 'sw', () => this.recolor(null, c), look); b.style.background = c; });
+    // the Add panel
+    const add = stop(mk('div', 'gedadd', '<div class="tabs"></div><div class="mats"></div><div class="grid"></div>', root));
+    [['shapes', 'Shapes'], ['lobby', 'Lobby things'], ['shop', 'Shop things']].forEach(([t, l]) => { const b = B(l, '', () => this.openAdd(t), add.querySelector('.tabs')); b.dataset.t = t; });
+    const mats = add.querySelector('.mats');
+    const matBtns = ED_MATS.map(m => { const b = B(m[0], '', () => { this.shapeMat = m; this.shapeCol = null; matBtns.forEach(x => x.classList.toggle('on', x === b)); }, mats); return b; });
+    matBtns[0].classList.add('on');
+    ED_COLORS.forEach(c => { const b = B('', 'sw', () => { this.shapeCol = c; this.say('New shapes will be this colour (Painted, Metal and Glow show it best)'); }, mats); b.style.background = c; });
+    ov.addEventListener('mousedown', e => this.down(e));
+    window.addEventListener('mousemove', e => { if (this.on) this.move(e); });
+    window.addEventListener('mouseup', e => { if (this.on) this.up(e); });
+    ov.addEventListener('wheel', e => this.wheel(e), { passive: false });
+    ov.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('keydown', e => { if (this.on) this.key(e); }, true);
+    window.addEventListener('keyup', e => { if (this.on) this.key(e); }, true);
+    window.addEventListener('resize', () => { if (this.on && this.cam) { const cv = R.scene.canvas; this.cam.aspect = cv.clientWidth / Math.max(1, cv.clientHeight); this.cam.updateProjectionMatrix(); } });
+    // the layout code to copy and send
+    const box = mk('div', 'gedc', '<div>Your layout code: copy it and send it to Claude to put it in the real game</div>');
+    const ta = mk('textarea', null, '', box); ta.readOnly = true;
+    const row = mk('div', null, '', box); row.style.cssText = 'display:flex;gap:10px';
+    const cp = mk('button', null, 'Copy', row), cl = mk('button', null, 'Close', row); cl.style.background = '#777';
+    cp.onclick = () => { ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(() => { cp.textContent = 'Copied!'; }).catch(() => {}); if (ok) cp.textContent = 'Copied!'; };
+    cl.onclick = () => { box.style.display = 'none'; };
+    this.showCode = () => { ta.value = this.code(); box.style.display = 'flex'; cp.textContent = 'Copy'; setTimeout(() => ta.select(), 50); };
+    btn.addEventListener('click', () => this.toggle());
+    this.ui = { btn, root, info, msg, rect, add, look };
+    this.info();
+  },
+  showCode() {}
+});
+Editor.canEdit = DESKTOP && !window.GS_PHONE;
+// desktop file only (not the phone version, not the headset)
+if (DESKTOP && !window.GS_PHONE) {
+  DEV.act['Edit map'] = () => Editor.toggle();
+  World.anim.push((t, dt) => Editor.tick(dt));
+  setTimeout(function edUI() { if (typeof started === 'undefined' || !started) return setTimeout(edUI, 400); try { Editor.buildUI(); } catch (e) { console.warn('editor ui', e); } }, 600);
+}
 
 // ======================= v28: UKG's map layout in the real game =======================
 // UKG built this layout with the map editor (desktop dev file) and sent the code. It is put in place for everyone
@@ -10674,7 +11191,9 @@ Object.assign(Editor, {
   },
   boot() {
     let L = BASE_LAYOUT;
-    if (this.canEdit) { try { const s = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (s && s.v) L = s; } catch (e) {} }
+    const vis = Maps.visiting();
+    if (vis) L = vis;
+    else if (this.canEdit) { try { const s = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (s && s.v) L = s; } catch (e) {} }
     this.L = L;
     const t0 = performance.now(); this.scan();
     const [n, miss] = this.load(L);
@@ -10912,6 +11431,1486 @@ const Floodlights = {
     this.haloMat.opacity = 0.75 * F; this.dotMat.opacity = F; this.beamMat.uniforms.uOp.value = 0.32 * F;
   }
 };
+
+// ======================= v29: 18 new things to do (UKG picked every idea) =======================
+// login streak, play-with-a-friend reward, weekly community goal, weekend events, goal clips, live matches board +
+// TV camera for watchers, custom room rules, clans, ranked placement, rematch, month-end podium, card album,
+// monthly story + the Sky Garden, golden acorns, Saturday tournaments, goal celebrations, coach tips + Pro Moves,
+// and creator mode (share maps made with the editor). There is no game server: everything shared goes between
+// players (the shared lobby relays it, and the leaderboard gossip carries the totals).
+const KK = {
+  day() { return Math.floor(Date.now() / 86400000); },
+  weekend() {  const d = new Date().getUTCDay(); return d === 6 || d === 0; },
+  saturday() {  return new Date().getUTCDay() === 6; },
+  // the UTC day number of this Saturday (or the last one)
+  satDay() { const d = this.day(), wd = new Date().getUTCDay();  return d - ((wd + 1) % 7); },
+  later(fn, ms) { setTimeout(() => { try { fn(); } catch (e) { console.warn('v29', e); } }, ms || 0); },
+  pay(n, why, col) { if (!n) return; stats.coins = Math.max(0, stats.coins + n); profileChanged(); Sfx.coin(); toast((n > 0 ? '+' : '') + n + ' coins' + (why ? ': ' + why : ''), col || '#d9a400', 4); },
+  give(id, why) {
+    if (stats.owned.includes(id)) return false;
+    stats.owned.push(id); profileChanged();
+    KK.later(() => { toast('New: ' + itemName(id) + (why ? ' (' + why + ')' : '') + '! Wear it in your locker', '#7a3fd0', 5); Sfx.coin(); Haptics.pulse(0.6, 150); }, 600);
+    return true;
+  },
+  // a panel floating in front of your face (like the Y menu)
+  floatPanel(title, color, w, h) {
+    const head = R.head.object3D, at = head.getWorldPosition(new V3());
+    const look = new V3(0, 0, -1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())); look.y = 0;
+    if (!look.lengthSq()) look.set(0, 0, -1); look.normalize();
+    const p = panel(R.scene, { x: at.x + look.x * 1.4, y: at.y - 0.05, z: at.z + look.z * 1.4, rot: Math.atan2(-look.x, -look.z) / DEG, w, h, title, color });
+    p.close = () => { try { p.el.remove(); } catch (e) {} p.closed = true; };
+    return p;
+  },
+  // paint helpers for boards: panel coordinates (metres from the middle, y up) to canvas pixels
+  px(p, x) { return (x + p.o.w / 2) * p.cm.W / p.o.w; },
+  py(p, y) { return (p.o.h / 2 - y) * p.cm.H / p.o.h; },
+  bar(g, x, y, w, h, f, col, back) {
+    roundRect(g, x, y, w, h, h / 2); g.fillStyle = back || 'rgba(16,35,26,0.12)'; g.fill();
+    if (f > 0) { roundRect(g, x, y, Math.max(h, w * clamp(f, 0, 1)), h, h / 2); g.fillStyle = col; g.fill(); }
+  },
+  // draw a scene camera's view into a render target (used by clips and the TV camera)
+  render(rt, cam, hide, show) {
+    const sc = R.scene, r = sc.renderer;
+    hide = [R.rig.object3D].concat(hide || []).filter(Boolean); show = (show || []).filter(Boolean);
+    const wasH = hide.map(o => o.visible), wasS = show.map(o => o.visible);
+    hide.forEach(o => { o.visible = false; }); show.forEach(o => { o.visible = true; });
+    const xrOn = r.xr.enabled, before = r.getRenderTarget();
+    r.xr.enabled = false;
+    try { r.setRenderTarget(rt); r.clear(); r.render(sc.object3D, cam); } finally {
+      r.setRenderTarget(before); r.xr.enabled = xrOn;
+      hide.forEach((o, i) => { o.visible = wasH[i]; }); show.forEach((o, i) => { o.visible = wasS[i]; });
+    }
+  }
+};
+
+// ---------------- new reward gloves (never in the shop or the prize machines) ----------------
+const KK_GLOVES = [
+  ['streakgl', 'Streak Gloves', '#ff8c1a', { c: '#ff8c1a', cuff: '#3a1206', panel: '#ffd23f', accent: '#ffffff', glow: '#ff5a1f' }],
+  ['buddygl', 'Buddy Gloves', '#ff7ab8', { c: '#ff7ab8', cuff: '#ffffff', panel: '#ff2f6d', accent: '#ffffff' }],
+  ['commgl', 'Community Gloves', '#3fae29', { c: '#3fae29', cuff: '#10231a', panel: '#ffd23f', accent: '#ffffff' }],
+  ['albumgl', 'Collector Gloves', '#a052e6', { c: '#a052e6', cuff: '#1b1033', panel: '#ffd23f', accent: '#ffffff', metal: true }],
+  ['storygl', 'Sky Garden Gloves', '#9fe8ff', { c: '#9fe8ff', cuff: '#1d4fa8', panel: '#ffffff', accent: '#3fae29', glow: '#4ff0ff' }],
+  ['explorergl', 'Explorer Gloves', '#c9952e', { c: '#c9952e', cuff: '#5a3a10', panel: '#ffd23f', accent: '#ffffff', metal: true }],
+  ['tourgl', 'Tournament Gloves', '#ffd23f', { c: '#ffd23f', cuff: '#c0262d', panel: '#c0262d', accent: '#ffffff', metal: true }],
+  ['progl', 'Pro Gloves', '#2d7dff', { c: '#10231a', cuff: '#2d7dff', panel: '#2d7dff', accent: '#ffd23f' }]
+];
+KK_GLOVES.forEach(([id, name, col, st]) => { REWARD_ITEMS[id] = 'v29'; SHOP.Gloves.push([id, name, 0, col]); GLOVE_STYLE[id] = st; });
+
+// ---------------- new trophies (the case now has 4 shelves of 7) ----------------
+TROPHIES.push(
+  ['streak7', 'Week Streak', 'Play 7 days in a row', s => ((s.streak && s.streak.best) || 0) >= 7, 2],
+  ['buddy', 'Better Together', 'Play a match with a friend', s => !!s.buddy, 3],
+  ['community', 'Team Player', 'Help finish a community goal', s => (s.cgDone || 0) >= 1, 2],
+  ['placed', 'Placed', 'Finish your placement matches', s => !!(s.place && s.place.done === 2), 3],
+  ['rematch', 'Run It Back', 'Play a rematch', s => (s.rematches || 0) >= 1, 3],
+  ['album', 'Card Collector', 'Complete a card set', s => (s.cardSets || []).length >= 1, 1],
+  ['story', 'Sky Gardener', 'Open the Sky Garden', s => !!s.skyOpen, 2],
+  ['explorer', 'Explorer', 'Find all 12 golden acorns', s => (s.acorns || []).length >= 12, 1],
+  ['tourney', 'Tournament Podium', 'Top 3 in a Saturday tournament', s => (s.tourWins || 0) >= 1, 1],
+  ['pro', 'Pro Moves', 'Finish the Pro Moves course', s => !!s.proDone, 2]
+);
+
+// ======================= 1. daily login streak =======================
+// The daily reward (100 coins) now builds a streak: more bonus coins each day, and day 7 gives Streak Gloves,
+// the Streak Star celebration and 3 cards. Miss a day and it starts again.
+const STREAK_EXTRA = [0, 50, 100, 150, 200, 300, 900];
+const Streak = {
+  key(t) { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+  get() { return stats.streak || (stats.streak = { n: 0, last: '', best: 0 }); },
+  alive() { const s = this.get(); return s.last === this.key(Date.now()) || s.last === this.key(Date.now() - 86400000); },
+  shown() { return this.alive() ? this.get().n : 0; },
+  dayOf(n) { return ((Math.max(1, n) - 1) % 7) + 1; },
+  onDaily() {
+    const s = this.get(), today = this.key(Date.now());
+    if (s.last === today) return;
+    s.n = s.last === this.key(Date.now() - 86400000) ? s.n + 1 : 1; s.last = today; s.best = Math.max(s.best || 0, s.n);
+    const day = this.dayOf(s.n), extra = STREAK_EXTRA[day - 1];
+    if (extra) stats.coins += extra;
+    profileChanged();
+    KK.later(() => { toast('Login streak: day ' + s.n + (extra ? '!  +' + extra + ' bonus coins' : '! Come back tomorrow for more'), '#ff8c1a', 4); Sfx.coin(); }, 4500);
+    if (day === 7) KK.later(() => { KK.give('streakgl', '7-day streak'); Celebs.unlock('star'); Cards.drop(3, '7-day streak'); }, 9500);
+  }
+};
+{
+  const _check = Daily.check;
+  Daily.check = function () { const r = _check.call(this); if (r) { try { Streak.onDaily(); } catch (e) { console.warn(e); } } return r; };
+}
+
+// ======================= 2. play with a friend =======================
+// Your first match with a friend: you both get Buddy Gloves (each of you sees the other on your friends list).
+// Every new friend you play with after that pays 200 coins.
+const Buddy = {
+  check() {
+    const pals = [];
+    Match.avatars.forEach(a => { if (a.who && a.who.pid && Friends.isFriend(a.who.pid)) pals.push(a.who); });
+    if (!pals.length) return;
+    const met = stats.buddies || (stats.buddies = []);
+    pals.forEach(w => {
+      if (met.includes(w.pid)) return;
+      met.push(w.pid);
+      if (!stats.buddy) { stats.buddy = w.pid; KK.give('buddygl', 'first match with ' + w.name); }
+      else KK.later(() => KK.pay(200, 'first match with ' + w.name, '#ff4fa3'), 2500);
+    });
+    if (met.length > 60) met.splice(0, met.length - 60);
+    profileChanged();
+  }
+};
+
+// ======================= 3. weekly community goal =======================
+// Everyone together scores COMM_TARGET goals in matches this week. Each player's goals travel with the leaderboard
+// gossip, so the total grows as you meet people. When it is reached, everyone who helped gets the reward.
+const COMM_TARGET = 250;
+const Community = {
+  mine() { const c = stats.cg; return c && c.wk === Leaders.week() ? c.n : 0; },
+  add(n) { const wk = Leaders.week(); if (!stats.cg || stats.cg.wk !== wk) stats.cg = { wk, n: 0 }; stats.cg.n += n; saveProfile(); },
+  total() { const wk = Leaders.week(); let t = this.mine(); Object.values(Leaders.map).forEach(e => { if (e.gw === wk && e.id !== stats.id) t += e.g || 0; }); return t; },
+  helpers() { const wk = Leaders.week(); return Object.values(Leaders.map).filter(e => e.gw === wk && e.g > 0 && e.id !== stats.id).length + (this.mine() ? 1 : 0); },
+  check() {
+    const wk = Leaders.week();
+    if (stats.cgPaid === wk || this.mine() <= 0 || this.total() < COMM_TARGET) return;
+    stats.cgPaid = wk; stats.cgDone = (stats.cgDone || 0) + 1; saveProfile();
+    KK.pay(500, 'COMMUNITY GOAL REACHED!', '#3fae29');
+    KK.give('commgl', 'community goal');
+    KK.later(() => Cards.drop(2, 'community goal'), 3000);
+  }
+};
+
+// ======================= 4 + 7. weekend events and custom room rules =======================
+// Rules change the ball and the players for one match: ball size (b), players' speed (s), the ball's gravity (g),
+// match length in seconds (len) and goals to win (gl). The host picks them and sends them with the match state.
+// Weekends (Saturday + Sunday, UTC) have an event in every public match; it changes every week.
+const RULE_OPTS = {
+  b: ['Ball', [[1, 'Normal'], [1.7, 'Big'], [0.65, 'Small']]],
+  s: ['Speed', [[1, 'Normal'], [1.35, 'Fast']]],
+  g: ['Gravity', [[1, 'Normal'], [0.4, 'Low']]],
+  len: ['Length', [[180, '3 min'], [300, '5 min'], [480, '8 min'], [90, '90 sec']]],
+  gl: ['Goals to win', [[5, '5'], [3, '3'], [10, '10']]]
+};
+const WEEKEND_EVENTS = [['moon', 'Low Gravity', { g: 0.4 }], ['giant', 'Giant Ball', { b: 1.7 }], ['speed', 'Super Speed', { s: 1.35 }], ['tiny', 'Tiny Ball', { b: 0.65 }]];
+const Rules = {
+  cur: null, sig: 'null', A: { b: 1, g: 1, s: 1 },
+  weekEvent() { return WEEKEND_EVENTS[Leaders.week() % WEEKEND_EVENTS.length]; },
+  event() { return KK.weekend() ? this.weekEvent() : null; },
+  opt(k) { const r = stats.roomRules || {}, list = RULE_OPTS[k][1]; return list.find(o => o[0] === r[k]) || list[0]; },
+  next(k) { const list = RULE_OPTS[k][1], i = list.indexOf(this.opt(k)); (stats.roomRules = stats.roomRules || {})[k] = list[(i + 1) % list.length][0]; saveProfile(); },
+  mine() { const o = {}; let any = false; Object.keys(RULE_OPTS).forEach(k => { const v = this.opt(k)[0]; if (v !== RULE_OPTS[k][1][0][0]) { o[k] = v; any = true; } }); return any ? o : null; },
+  clean(r) {
+    if (!r || typeof r !== 'object') return null;
+    const o = {}, num = (k, lo, hi) => { const v = +r[k]; if (Number.isFinite(v) && v >= lo && v <= hi) o[k] = Math.round(v * 100) / 100; };
+    num('b', 0.5, 2); num('s', 1, 1.6); num('g', 0.3, 1); num('len', 60, 600); num('gl', 1, 20);
+    if (typeof r.ev === 'string' && WEEKEND_EVENTS.some(e => e[0] === r.ev)) o.ev = r.ev;
+    return Object.keys(o).length ? o : null;
+  },
+  forLobby(lobby) {
+    if (!lobby) return null;
+    if (lobby.ru) return this.clean(lobby.ru);
+    if (lobby.bots) { const m = this.mine(); if (m) return m; }
+    const ev = this.event();
+    return ev && !lobby.code ? Object.assign({ ev: ev[0] }, ev[2]) : null;
+  },
+  len(ru) { return ru && ru.len ? ru.len : 180; },
+  goals(ru) { return ru && ru.gl ? ru.gl : 5; },
+  undo() { const A = this.A; BALL_R /= A.b; BALL_GRAVITY /= A.g; MAX_JUMP_SPEED /= A.s; },
+  redo() { const A = this.A; BALL_R *= A.b; BALL_GRAVITY *= A.g; MAX_JUMP_SPEED *= A.s; },
+  describe(r) {
+    if (!r) return '';
+    if (r.ev) { const e = WEEKEND_EVENTS.find(x => x[0] === r.ev); return 'WEEKEND EVENT: ' + e[1] + '!'; }
+    const parts = [];
+    Object.keys(RULE_OPTS).forEach(k => { if (r[k] !== undefined) { const o = RULE_OPTS[k][1].find(x => x[0] === r[k]); parts.push(RULE_OPTS[k][0] + ' ' + (o ? o[1] : r[k])); } });
+    return 'Room rules: ' + parts.join(', ');
+  },
+  apply(ru) {
+    const r = this.clean(ru), sig = JSON.stringify(r);
+    if (sig === this.sig) return;
+    this.sig = sig;
+    this.undo();
+    this.cur = r; this.A = { b: (r && r.b) || 1, g: (r && r.g) || 1, s: (r && r.s) || 1 };
+    this.redo();
+    if (Ball.pos.y < BALL_R) Ball.pos.y = BALL_R;
+    if (r && MS.mode === 'online') { toast(this.describe(r), r.ev ? '#ff2fb0' : '#7a5af5', 3.5); wristNote(this.describe(r), '#ffd23f', 5); }
+  }
+};
+{
+  // chaos power-ups set the ball from scratch: take the rules off first and put them back after
+  const _set = Chaos.set;
+  Chaos.set = function (id) { Rules.undo(); try { _set.call(this, id); } finally { Rules.redo(); } };
+}
+
+// ======================= 9. ranked placement =======================
+// New players play 5 placement matches: losses don't drop them, and after the fifth they are placed by how many
+// they won (5 wins = Silver 1), with a reveal.
+const PLACE_WINS = [0, 3, 6, 9, 12, 15];
+const Placement = {
+  init() {
+    if (!stats.place) stats.place = (stats.matches || 0) === 0 && (stats.wins || 0) === 0 ? { n: 0, w: 0, done: 0 } : { done: 1 };
+  },
+  active() { return !!(stats.place && !stats.place.done); },
+  result(won) {
+    const p = stats.place; p.n++; if (won) { p.w++; checkWeek(); stats.weekWins++; }
+    if (p.n >= 5) { p.done = 2; stats.wins = Math.max(stats.wins || 0, PLACE_WINS[p.w]); p.show = 1; }
+    else KK.later(() => toast('Placement match ' + p.n + ' of 5 done (' + p.w + ' won)', '#7a5af5', 4), 5200);
+  },
+  // the big reveal, when you are back in the lobby
+  tick() {
+    const p = stats.place;
+    if (!p || !p.show || MS.mode === 'online' || this.panel) return;
+    p.show = 0; saveProfile();
+    const rk = getRank(), pn = this.panel = KK.floatPanel('YOU ARE PLACED!', '#7a5af5', 1.6, 1.3);
+    pn.redraw('place', (g, W, H) => {
+      text(g, p.w + ' of 5 placement matches won', W / 2, 140, 30, '#556677', 'center', 800);
+      drawBadge(g, W / 2, 250, 70, rk);
+      text(g, rk.name, W / 2, 352, 60, rk.color, 'center', 900);
+      text(g, 'Win ranked matches to climb!', W / 2, H - 70, 26, '#10231a', 'center', 700);
+    });
+    button(pn.el, { x: 0, y: -0.52, w: 0.8, h: 0.16, label: 'Let\'s go!', color: '#3fae29', onClick: () => { pn.close(); this.panel = null; } });
+    KK.later(() => { if (!pn.closed) { pn.close(); this.panel = null; } }, 15000);
+    Sfx.goal(); Haptics.pulse(0.8, 300);
+    Emotes.confetti(headWorld(new V3()).add(new V3(0, 0.8, 0)), ['#ffd23f', '#ffffff', rk.color]);
+    Celebs.fx(headWorld(new V3()).add(new V3(0, 0.5, 0)), CELEBS[0]);
+  }
+};
+{
+  const _rr = rankedResult;
+  rankedResult = function (won) { if (Placement.active()) return Placement.result(won); return _rr(won); };
+}
+
+// ======================= 10. rematch =======================
+// When a match ends everyone gets a Rematch button. If every player taps it, the next match starts right away with
+// the same teams (normally teams are mixed up again).
+const Rematch = {
+  panel: null,
+  humans() { return [...Room.players.values()].filter(p => !p.bot).length; },
+  vote(id) {
+    if (Net.role !== 'host' || Room.phase !== 'ended') return;
+    Room.rmVotes = Room.rmVotes || new Set();
+    Room.rmVotes.add(id);
+    Room.timer = Math.max(Room.timer, 4);
+    if (Room.rmVotes.size >= this.humans()) {
+      Room.phase = 'starting'; Room.timer = 3; Room.keepTeams = true; Room.score = [0, 0]; Room.overtime = false;
+      Net.broadcast({ t: 'ev', e: 'rematch' });
+    }
+    Room.sendState(true);
+  },
+  tap() {
+    this.voted = true;
+    if (Net.role === 'host') this.vote(0);
+    else if (Net.conn && Net.conn.open) { try { Net.conn.send({ t: 'rm' }); } catch (e) {} }
+    this.draw();
+  },
+  show() {
+    this.hide(); this.voted = false;
+    const p = this.panel = KK.floatPanel('MATCH OVER', '#10231a', 1.3, 0.95);
+    this.btn = button(p.el, { x: 0, y: -0.02, w: 1.0, h: 0.2, label: 'REMATCH', color: '#ff8c1a', sub: 'same teams', onClick: () => this.tap() });
+    button(p.el, { x: 0, y: -0.28, w: 1.0, h: 0.16, label: 'Back to Lobby', color: '#c0262d', onClick: () => { this.hide(); leaveToLobby(true); } });
+    this.draw();
+  },
+  draw() {
+    if (!this.panel) return;
+    const rm = MS.rm || [0, 0];
+    this.btn.set(this.voted ? 'WAITING...' : 'REMATCH', this.voted ? '#7a8a99' : '#ff8c1a', rm[1] ? rm[0] + ' / ' + rm[1] + ' want a rematch' : 'same teams');
+    this.panel.redraw('rm' + MS.msg, (g, W, H) => text(g, MS.msg || 'Match over', W / 2, 125, 34, '#10231a', 'center', 900, W - 40));
+  },
+  hide() { if (this.panel) { this.panel.close(); this.panel = null; } },
+  tick() { if (this.panel && (MS.mode !== 'online' || MS.phase !== 'ended')) this.hide(); }
+};
+
+// ======================= 11. end-of-month podium ceremony =======================
+// The month's top 3 (most ranked wins this month) are remembered; for the first 3 days of the next month they
+// stand on the podium as champions, with fireworks.
+const Ceremony = {
+  mine() { const m = stats.mwin; return m && m.k === Leaders.month() ? m.n : 0; },
+  add() { const k = Leaders.month(); if (!stats.mwin || stats.mwin.k !== k) stats.mwin = { k, n: 0 }; stats.mwin.n++; saveProfile(); },
+  top() {
+    const k = Leaders.month(), me = this.mine(), all = Object.values(Leaders.map).filter(e => e.mk === k && e.mw > 0 && e.id !== stats.id);
+    if (me > 0) all.push({ id: stats.id, name: myName(), rank: getRank().name, mw: me, t: Date.now(), lk: myLook() });
+    return all.sort((a, b) => b.mw - a.mw || a.t - b.t).slice(0, 3).map(e => ({ id: e.id, name: e.name, rank: e.rank, mw: e.mw, lk: e.lk || {} }));
+  },
+  load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+  save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  // keep this month's top 3; when the month changes, the last one becomes the champions
+  snapshot() {
+    const k = Leaders.month(), cur = this.load('kk_mtop');
+    if (cur && cur.k < k) { if (cur.k === k - 1 && cur.list && cur.list.length) this.save('kk_champs', cur); }
+    const list = this.top();
+    if (!cur || cur.k !== k || JSON.stringify(cur.list) !== JSON.stringify(list)) this.save('kk_mtop', { k, list });
+  },
+  active() {
+    
+    const c = this.load('kk_champs');
+    return c && c.k === Leaders.month() - 1 && new Date().getUTCDate() <= 3 && c.list && c.list.length ? c : null;
+  },
+  podium() {
+    const c = this.active(); if (!c) return null;
+    const mn = MONTH_NAMES[((c.k % 12) + 12) % 12] || '';
+    return c.list.map(e => Object.assign({}, e, { w: e.mw, lbl: e.mw + ' wins: ' + mn + ' champion' }));
+  },
+  tick(dt, area) {
+    if (area !== 'lobby' || !this.fw) return;
+    this.fw.forEach(p => stepBurst(p, dt, 2));
+    if (!this.active()) return;
+    this.t = (this.t || 0) - dt;
+    if (this.t > 0) return;
+    this.t = 1.1 + Math.random(); this.k = (this.k || 0) + 1;
+    fireBurst(this.fw[this.k % 3], new V3(rnd(-6, 6), rnd(9, 14), PARK.podZ + rnd(-1, 3)), [['#ffd23f', '#ffffff'], ['#ff4fa3', '#4ff0ff'], ['#3fae29', '#ffd23f']][this.k % 3], 7, 1.6);
+  }
+};
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// ---------------- the leaderboard gossip carries the new numbers ----------------
+// c clan tag, g/gw goals for the community goal (and its week), mw/mk ranked wins this month (and the month),
+// tp/td tournament points (and the Saturday). Old versions just ignore them.
+{
+  const L = Leaders, _clean = L.clean, _me = L.me, _share = L.share, _prune = L.prune;
+  L.fresh = function (e) { return e.wk === this.week() || e.pm === this.month() || e.gw === this.week() || e.mk === this.month() || (e.td > 0 && e.td >= KK.satDay() - 7); };
+  L.clean = function (e) {
+    if (!e || typeof e !== 'object') return null;
+    let r = _clean.call(this, e);
+    const g = Math.floor(+e.g), gw = Math.floor(+e.gw), mw = Math.floor(+e.mw), mk = Math.floor(+e.mk), tp = Math.floor(+e.tp), td = Math.floor(+e.td);
+    const okG = g >= 1 && g <= 500 && gw > 0, okM = mw >= 1 && mw <= 999 && mk > 0, okT = tp >= 1 && tp <= 300 && td > 0;
+    if (!r && (okG || okM || okT)) { r = _clean.call(this, Object.assign({}, e, { w: 1, wk: Math.floor(+e.wk) || 0 })); if (r) { r.w = 0; r.wk = 0; } }
+    if (!r) return null;
+    r.g = okG ? g : 0; r.gw = okG ? gw : 0; r.mw = okM ? mw : 0; r.mk = okM ? mk : 0; r.tp = okT ? tp : 0; r.td = okT ? td : 0;
+    r.c = Clans.clean(e.c);
+    return r;
+  };
+  L.me = function () {
+    const m = _me.call(this), t = Tour.mine();
+    return Object.assign(m, { c: Clans.mine(), g: Community.mine(), gw: this.week(), mw: Ceremony.mine(), mk: this.month(), tp: t.p, td: t.p ? t.td : 0 });
+  };
+  L.share = function () {
+    const a = _share.call(this), ids = new Set(a.map(e => e.id)), me = this.me();
+    const add = list => list.forEach(e => { if (!ids.has(e.id)) { ids.add(e.id); a.push(e); } });
+    if (!ids.has(me.id) && (me.g || me.mw || me.tp || me.c)) add([me]);
+    const all = Object.values(this.map).filter(e => this.fresh(e));
+    add(all.filter(e => e.g > 0).sort((x, y) => y.g - x.g).slice(0, 15));
+    add(all.filter(e => e.mw > 0).sort((x, y) => y.mw - x.mw).slice(0, 10));
+    add(all.filter(e => e.tp > 0).sort((x, y) => y.tp - x.tp).slice(0, 12));
+    return a.slice(0, 60);
+  };
+  L.prune = function () { try { Ceremony.snapshot(); } catch (e) {} return _prune.call(this); };
+}
+
+// ======================= 12. card album =======================
+// Every cosmetic in the shop has a card. Matches drop cards (win: 2, play: 1), rarer cards drop less. A card you
+// already have turns into 20 coins. Finish a whole set (a kind of item) for 1000 coins; your first set also
+// gives the Collector Gloves.
+const CARD_W = [50, 25, 14, 8, 3];
+const Cards = {
+  pool: null,
+  all() {
+    if (!this.pool) this.pool = SHOP_TYPES.flatMap(t => SHOP[t].filter(it => !DEV_ITEMS[it[0]] && !REWARD_ITEMS[it[0]] && SEASON_ITEMS[it[0]] === undefined && PACK_ITEMS[it[0]] === undefined && it[0] !== 'earth').map(it => ({ id: it[0], name: it[1], col: it[3], type: t })));
+    return this.pool;
+  },
+  set(t) { return this.all().filter(c => c.type === t); },
+  has(id) { return !!(stats.cards && stats.cards[id]); },
+  count(t) { return this.set(t).filter(c => this.has(c.id)).length; },
+  total() { return this.all().filter(c => this.has(c.id)).length; },
+  drop(n, why) {
+    const got = []; let fresh = 0, dups = 0;
+    for (let i = 0; i < n; i++) {
+      const c = pickWeighted(this.all(), x => CARD_W[rarityOf(x.id)]);
+      stats.cards = stats.cards || {};
+      const dup = this.has(c.id); stats.cards[c.id] = (stats.cards[c.id] || 0) + 1;
+      if (dup) stats.coins += 20;
+      if (dup) dups++; else fresh++;
+      got.push(c.name + (dup ? ' (double: +20 coins)' : ' (NEW!)'));
+      this.last = c;
+      if (!dup) this.checkSet(c.type);
+    }
+    profileChanged(); Story.track('cards', fresh);
+    const msg = n === 1 ? 'Card: ' + got[0] : n === 2 ? 'Cards: ' + got.join(', ') : n + ' cards: ' + fresh + ' new' + (dups ? ', ' + dups + ' doubles (+' + dups * 20 + ' coins)' : '');
+    KK.later(() => { toast(msg + (why ? '  [' + why + ']' : ''), '#a052e6', 5); Sfx.coin(); }, 1200);
+  },
+  checkSet(t) {
+    const done = stats.cardSets || (stats.cardSets = []);
+    if (done.includes(t) || this.count(t) < this.set(t).length) return;
+    done.push(t);
+    KK.later(() => KK.pay(1000, 'card set complete: ' + t, '#a052e6'), 3000);
+    KK.later(() => KK.give('albumgl', 'first full card set'), 6000);
+  }
+};
+
+// ======================= 8. clans =======================
+// A clan is a tag of 2 to 4 letters. Everyone who types the same tag is in that clan. The tag shows in front of
+// your name over your head, and clans are ranked by their members' ranked wins this week.
+const Clans = {
+  pidTag: new Map(),
+  clean(t) { t = String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); return t.length >= 2 && cleanName(t) === t ? t : ''; },
+  mine() { return this.clean(stats.clan); },
+  tagOf(pid) { if (!pid) return ''; if (pid === stats.id) return this.mine(); return this.pidTag.get(pid) || ''; },
+  set(tag) {
+    tag = this.clean(tag);
+    if (!tag) { toast('Clan tags are 2 to 4 letters or numbers', '#8a1c22'); return; }
+    stats.clan = tag; profileChanged(); X.sendMe(); Club.draw(true);
+    toast('You are in clan [' + tag + ']. Friends join by typing the same tag', '#2c8a1f', 5);
+  },
+  leave() { stats.clan = ''; profileChanged(); X.sendMe(); Club.draw(true); toast('You left your clan'); },
+  onMe(m) {
+    const pid = Safety.validPid(m.pid); if (!pid || pid === stats.id) return;
+    const tag = this.clean(m.d && m.d.c);
+    if ((this.pidTag.get(pid) || '') === tag) return;
+    if (tag) this.pidTag.set(pid, tag); else this.pidTag.delete(pid);
+    if (this.pidTag.size > 300) this.pidTag.delete(this.pidTag.keys().next().value);
+    this.refresh();
+  },
+  refresh() {
+    [Plaza.avatars, Match.avatars].forEach(M => M.forEach(a => { if (a.who) { a.tagKey = null; a.setTag(MS.mode === 'online' && Safety.isBlocked(a.who) ? 'Blocked player' : a.who.name, a.who.rankObj, a.who.team); } }));
+  },
+  board() {
+    const wk = Leaders.week(), by = {};
+    const add = (tag, w, id) => { if (!tag) return; const b = by[tag] || (by[tag] = { tag, w: 0, n: 0, ids: new Set() }); if (b.ids.has(id)) return; b.ids.add(id); b.n++; b.w += w; };
+    Object.values(Leaders.map).forEach(e => { if (e.c && e.id !== stats.id) add(e.c, e.wk === wk ? e.w : 0, e.id); });
+    this.pidTag.forEach((tag, pid) => { if (!Leaders.map[pid]) add(tag, 0, pid); });
+    if (this.mine()) add(this.mine(), (stats.week === wk ? stats.weekWins : 0) || 0, stats.id);
+    return Object.values(by).sort((a, b) => b.w - a.w || b.n - a.n);
+  }
+};
+{
+  // the clan tag goes in front of the name over every player's head
+  const _st = Avatar.prototype.setTag;
+  Avatar.prototype.setTag = function (name, rank, team) {
+    const tag = this.who && name !== 'Blocked player' ? Clans.tagOf(this.who.pid) : '';
+    return _st.call(this, tag ? '[' + tag + '] ' + name : name, rank, team);
+  };
+}
+
+// ---------------- extra messages through the shared lobby ----------------
+// {t:'x', k, d}: the relay checks the size and passes it to everyone with who sent it. Old relays ignore it.
+const X = {
+  meT: 0,
+  send(k, d) {
+    if (Plaza.role === 'host') Plaza.relayX(null, { k, d });
+    else if (Plaza.role === 'guest' && Plaza.conn && Plaza.conn.open) { try { Plaza.conn.send({ t: 'x', k, d }); } catch (e) {} }
+  },
+  sendMe() { this.send('me', { c: Clans.mine() }); },
+  on(m) {
+    if (!m || typeof m.k !== 'string') return;
+    try {
+      if (m.k === 'me') Clans.onMe(m);
+      else if (m.k === 'live') Live.on(m);
+      else if (m.k === 'map') Maps.on(m);
+    } catch (e) { console.warn('x', e); }
+  },
+  tick(dt) {
+    this.meT -= dt;
+    if (this.meT <= 0 && Plaza.role) { this.meT = 20; this.sendMe(); }
+  }
+};
+Plaza.relayX = function (g, d) {
+  if (!d || typeof d.k !== 'string' || d.k.length > 12) return;
+  let size = 0; try { size = JSON.stringify(d.d).length; } catch (e) { return; }
+  if (size > 40000) return;
+  if (g) {   // one message per kind every 2 seconds per player (maps: every 8)
+    g.xT = g.xT || {}; const gap = d.k === 'map' ? 8 : 2;
+    if (now() - (g.xT[d.k] || -99) < gap) return;
+    g.xT[d.k] = now();
+  }
+  const msg = { t: 'x', id: g ? g.id : 0, pid: g ? g.pid || '' : stats.id, k: d.k, d: d.d };
+  this.guests.forEach(o => { if (o !== g) { try { if (o.conn.open) o.conn.send(msg); } catch (e) {} } });
+  if (g) X.on(msg);
+};
+
+// ======================= 6. live matches + TV camera =======================
+// Whoever hosts a public match tells the shared lobby the score every few seconds. The LIVE MATCHES board lists
+// them with a Watch button. Watchers get a TV screen with 5 cameras (Y menu > TV camera).
+const Live = {
+  list: new Map(), sendT: 0,
+  on(m) {
+    const d = m.d || {};
+    if (typeof d.key !== 'string' || !/^[a-z0-9-]{3,40}$/.test(d.key) || d.key.startsWith('private-') || d.key === 'bots') return;
+    const sc = Array.isArray(d.sc) ? d.sc.slice(0, 2).map(v => clamp(v | 0, 0, 99)) : [0, 0];
+    this.list.set(d.key, { key: d.key, label: cleanName(String(d.l || '')).slice(0, 26) || 'Match', sc, cl: clamp(+d.cl || 0, 0, 999), ph: String(d.ph || '').slice(0, 10), n: clamp(d.n | 0, 0, 6), w: clamp(d.w | 0, 0, 8), tour: !!d.tour, at: now() });
+  },
+  rows() {
+    const t = now(), out = [];
+    this.list.forEach((e, k) => { if (t - e.at > 14) this.list.delete(k); else out.push(e); });
+    if (Net.role === 'host' && Net.lobby && this.public(Net.lobby)) out.unshift({ key: Net.lobby.key, label: Net.lobby.label, sc: Room.score, cl: Room.clock, ph: Room.phase, n: Room.players.size, w: Room.watchers.size, mine: true });
+    return out.slice(0, 4);
+  },
+  public(l) { return l && !l.bots && !l.code && !l.watch && /^[a-z0-9-]{3,40}$/.test(l.key || ''); },
+  tick(dt) {
+    this.sendT -= dt;
+    if (this.sendT > 0 || Net.role !== 'host' || !this.public(Net.lobby) || !Plaza.role) return;
+    this.sendT = 4;
+    X.send('live', { key: Net.lobby.key, l: Net.lobby.label, sc: Room.score, cl: Math.round(Room.clock), ph: Room.phase, n: Room.players.size, w: Room.watchers.size, tour: Net.lobby.tour ? 1 : 0 });
+  },
+  watch(e) {
+    if (Net.role && !(Net.lobby && Net.lobby.watch)) { toast('Leave your match first'); return; }
+    Lobby.join({ key: e.key, label: e.label, ranked: true, joinOnly: true, watch: true });
+  }
+};
+const SPEC_CAMS = [['ball', 'Follow ball'], ['side', 'TV side'], ['blue', 'Behind blue goal'], ['red', 'Behind red goal'], ['top', 'High above']];
+const SpecCam = {
+  on: false, mode: 0, frame: 0,
+  name() { return this.on ? SPEC_CAMS[this.mode][1] : 'Off'; },
+  next() {
+    if (!this.on) { this.start(); this.mode = 0; }
+    else if (this.mode === SPEC_CAMS.length - 1) { this.stop(); toast('TV camera off'); return; }
+    else this.mode++;
+    this.place();
+    toast('TV camera: ' + this.name(), '#7a5af5', 1.6);
+  },
+  start() {
+    if (!this.rt) {
+      this.rt = new THREE.WebGLRenderTarget(DESKTOP ? 768 : 512, DESKTOP ? 432 : 288);
+      this.cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 400);
+      this.screen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: this.rt.texture, fog: false }));
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.0, 0.04), new THREE.MeshBasicMaterial({ color: '#10141c' })); fr.position.z = -0.03; this.screen.add(fr);
+      this.screen.userData.gsDyn = 1; R.scene.object3D.add(this.screen);
+    }
+    this.on = true; this.screen.visible = true; this.look = new V3(0, 1, CZ);
+  },
+  stop() { this.on = false; if (this.screen) this.screen.visible = false; },
+  place() {
+    if (!this.on) return;
+    const head = R.head.object3D, at = head.getWorldPosition(new V3()), f = new V3(0, 0, -1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())); f.y = 0; f.normalize();
+    const right = new V3(-f.z, 0, f.x);
+    this.screen.position.copy(at).addScaledVector(f, 1.5).addScaledVector(right, 0.55); this.screen.position.y = at.y - 0.25;
+    this.screen.lookAt(at.x, this.screen.position.y, at.z);
+  },
+  tick(dt) {
+    if (!this.on) return;
+    if (!MS.watching || MS.mode !== 'online') { this.stop(); return; }
+    if ((this.frame++ & 1) && !DESKTOP) return;
+    const b = Ball.pos, c = this.cam, m = SPEC_CAMS[this.mode][0], want = new V3();
+    if (m === 'ball') want.set(b.x * 0.6, 5.5, b.z + (b.z < CZ ? 9 : -9));
+    else if (m === 'side') want.set(HW + 7, 7, clamp(b.z, CZ - HL + 4, CZ + HL - 4));
+    else if (m === 'blue') want.set(0, 4.5, CZ + HL + 4.5);
+    else if (m === 'red') want.set(0, 4.5, CZ - HL - 4.5);
+    else want.set(0, 30, CZ + 0.01);
+    c.position.lerp(want, Math.min(1, dt * 3)); this.look.lerp(b, Math.min(1, dt * 5));
+    c.lookAt(this.look); c.updateMatrixWorld();
+    KK.render(this.rt, c, [this.screen, UI.menu && UI.menu.el.object3D]);
+  }
+};
+
+// ======================= 5. goal clips =======================
+// Your last goals are saved (up to 4, with everyone who was there). Watch them on the Club board, and on a
+// computer or phone "Save video" makes a .webm file you can share.
+const Clips = {
+  KEY: 'kk_clips', list: [], want: null, cur: 0, playing: false, t: 0, frame: 0, avs: new Map(),
+  load() { try { const v = JSON.parse(localStorage.getItem(this.KEY) || '[]'); if (Array.isArray(v)) this.list = v.filter(c => c && Array.isArray(c.f) && c.f.length > 5).slice(0, 4); } catch (e) {} },
+  store() { try { localStorage.setItem(this.KEY, JSON.stringify(this.list)); } catch (e) { this.list.pop(); try { localStorage.setItem(this.KEY, JSON.stringify(this.list)); } catch (x) {} } },
+  save(buf, goal) {
+    if (!buf || buf.length < 12) return;
+    const end = buf[buf.length - 1].t, r = v => Math.round(v * 1000) / 1000;
+    const f = buf.filter(x => x.t >= end - 3).map(x => ({ t: r(x.t - end), b: x.ball.map(r), m: x.me.map(r), a: x.av.map(([id, p]) => [id, p.map(r)]) }));
+    const looks = { me: myLook() };
+    Match.avatars.forEach((a, id) => { looks[id] = a.look || {}; });
+    const label = MS.mode === 'practice' ? 'Practice goal' : (Net.lobby && Net.lobby.label ? Net.lobby.label : 'Match') + (goal && goal.sc ? '  ' + goal.sc[0] + '-' + goal.sc[1] : '');
+    this.list.unshift({ f, looks, label: String(label).slice(0, 40), at: Date.now() });
+    this.list = this.list.slice(0, 4); this.store(); this.cur = 0;
+    wristNote('Goal clip saved (Club board > CLIPS)', '#ffd23f', 3);
+  },
+  init() {
+    this.load();
+    this.rt = new THREE.WebGLRenderTarget(DESKTOP ? 768 : 512, DESKTOP ? 432 : 288);
+    this.cam = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 300);
+    this.me = new Avatar({}); this.me.tag.visible = false; this.me.band.visible = false; this.me.root.visible = false; World.groups.pitch.add(this.me.root);
+  },
+  av(id, look) {
+    let a = this.avs.get(id);
+    if (!a) { a = new Avatar(look || {}); a.tag.visible = false; a.band.visible = false; a.root.visible = false; World.groups.pitch.add(a.root); this.avs.set(id, a); }
+    else a.setLook(look || {});
+    return a;
+  },
+  play(i) {
+    const c = this.list[i]; if (!c) return;
+    this.cur = i; this.playing = true; this.t = c.f[0].t; this.frame = 0;
+    this.me.setLook(c.looks.me || {});
+    const s = c.f[c.f.length - 1].b, side = s[2] < CZ ? -1 : 1;
+    this.side = side; this.cam.position.set(s[0] >= 0 ? GW + 6 : -(GW + 6), 3.4, CZ + side * HL - side * 7);
+    this.look = new V3(c.f[0].b[0], c.f[0].b[1], c.f[0].b[2]);
+  },
+  stop() { this.playing = false; this.avs.forEach(a => { a.root.visible = false; }); this.me.root.visible = false; if (this.rec) this.endRec(); },
+  remove(i) { this.list.splice(i, 1); this.store(); this.stop(); this.cur = 0; Club.draw(true); },
+  tick(dt) {
+    if (!this.playing) return;
+    if (Club.tab !== 'clips' && !this.rec) return this.stop();
+    const c = this.list[this.cur]; if (!c) return this.stop();
+    this.t += dt * (this.rec ? 0.6 : 0.5);
+    const F = c.f, last = F[F.length - 1].t;
+    if (this.t > last + 0.3) { if (this.rec) return this.endRec(); this.t = F[0].t; }
+    if ((this.frame++ & 1) && !DESKTOP && !this.rec) return;
+    let i = 0; while (i < F.length - 2 && F[i + 1].t < this.t) i++;
+    const A = F[i], B = F[i + 1] || A, k = clamp((this.t - A.t) / Math.max(1e-3, B.t - A.t), 0, 1);
+    const mix = (a, b) => a.map((v, j) => b && b.length === a.length ? v + (b[j] - v) * k : v);
+    this.draw(mix(A.b, B.b), A, B, mix, c);
+    if (this.rec) this.recFrame();
+  },
+  draw(ball, A, B, mix, c) {
+    const bm = Ball.mesh; if (!bm) return;
+    const keep = [bm.position.clone(), bm.quaternion.clone(), bm.visible];
+    bm.position.set(ball[0], ball[1], ball[2]); bm.quaternion.set(ball[3], ball[4], ball[5], ball[6]).normalize(); bm.visible = true; bm.updateMatrixWorld();
+    const used = new Set();
+    A.a.forEach(([id, p]) => { const nb = B.a.find(x => x[0] === id); const a = this.av(id, c.looks[id]); a.setPose(mix(p, nb && nb[1])); a.update(1); a.root.visible = true; used.add(id); });
+    this.avs.forEach((a, id) => { if (!used.has(id)) a.root.visible = false; });
+    this.me.setPose(mix(A.m, B.m)); this.me.update(1); this.me.root.visible = true;
+    this.look.lerp(new V3(ball[0], ball[1], ball[2]), 0.25);
+    this.cam.lookAt(this.look); this.cam.updateMatrixWorld();
+    const G = World.groups, matchAv = [...Match.avatars.values()].map(a => a.root);
+    KK.render(this.rt, this.cam, [G.lobby, G.hall, World.plaza, Club.screen, SpecCam.screen, R.lobbyUI && R.lobbyUI.object3D, R.hallUI && R.hallUI.object3D, UI.score && UI.score.mesh, Replay.label && Replay.label.mesh].concat(matchAv), [G.pitch]);
+    this.avs.forEach(a => { a.root.visible = false; }); this.me.root.visible = false;
+    bm.position.copy(keep[0]); bm.quaternion.copy(keep[1]); bm.visible = keep[2]; bm.updateMatrixWorld();
+  },
+  // ---- save as a video file (computer and phone browsers) ----
+  canRecord() { return typeof MediaRecorder === 'function' && !!document.createElement('canvas').captureStream; },
+  record(i) {
+    if (!this.canRecord()) { toast('Saving videos needs a computer or phone browser', '#8a1c22', 3); return; }
+    if (this.rec) return;
+    this.play(i);
+    const W = this.rt.width, H = this.rt.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), stream = cv.captureStream(30);
+    let mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined), chunks = [];
+    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = () => {
+      const blob = new Blob(chunks, { type: mime || 'video/webm' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'knuckle-kick-goal' + (mime.includes('mp4') ? '.mp4' : '.webm');
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast('Video saved to your downloads', '#2c8a1f', 4);
+    };
+    this.rec = { mr, g, W, H, px: new Uint8Array(W * H * 4), img: g.createImageData(W, H), lut: new Uint8Array(256).map((v, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))) };
+    mr.start(); toast('Recording the clip...', '#c0262d', 2);
+  },
+  recFrame() {
+    const R2 = this.rec, r = R.scene.renderer;
+    r.readRenderTargetPixels(this.rt, 0, 0, R2.W, R2.H, R2.px);
+    const d = R2.img.data, W = R2.W, H = R2.H, lut = R2.lut;
+    for (let y = 0; y < H; y++) { const s = (H - 1 - y) * W * 4, o = y * W * 4; for (let x = 0; x < W * 4; x += 4) { d[o + x] = lut[R2.px[s + x]]; d[o + x + 1] = lut[R2.px[s + x + 1]]; d[o + x + 2] = lut[R2.px[s + x + 2]]; d[o + x + 3] = 255; } }
+    R2.g.putImageData(R2.img, 0, 0);
+  },
+  endRec() { const R2 = this.rec; this.rec = null; try { R2.mr.stop(); } catch (e) {} this.playing = false; }
+};
+{
+  // a goal of yours (or any goal in practice) is kept as a clip
+  const _start = Replay.start;
+  Replay.start = function (side) { try { if (Clips.want || MS.mode === 'practice') Clips.save(this.buf, Clips.want); } catch (e) { console.warn(e); } Clips.want = null; return _start.call(this, side); };
+}
+
+// ======================= 13. monthly story + the Sky Garden =======================
+// Every month has a 5-chapter story. Each chapter is a small task. Chapter 3 opens the portal in the park to the
+// Sky Garden (a floating island over the lobby); it stays open for good. Chapter 5 puts a golden statue for that
+// month in the garden.
+const STORY_TASKS = {
+  goals: ['Score {n} goal{s} in matches', [3, 5, 8]], win: ['Win {n} match{es} (bot matches count)', [1, 2, 3]], match: ['Play {n} match{es}', [2, 3, 5]],
+  keepup: ['Do {n} keep-up{s} in a row', [15, 25, 40]], tower: ['Climb to the top of the tower', [1, 1, 1]], emote: ['Do {n} emote{s}', [3, 5, 8]],
+  cards: ['Get {n} new card{s}', [2, 3, 5]], targets: ['Hit {n} target{s} in Target Challenge', [4, 6, 10]], acorn: ['Find a golden acorn', [1, 1, 1]]
+};
+const STORY_TEXT = [
+  ['Lights in the sky', 'Strange lights float over the lobby at night. The park keeper asks for help: show the lobby some football!'],
+  ['Floating stones', 'Stones from the park are drifting up into the clouds. Something up there is pulling them.'],
+  ['The Sky Garden', 'A portal opens in the park! It leads up to a garden floating over the lobby. Go and see!'],
+  ['Something shiny', 'Golden light glitters between the trees of the Sky Garden. The garden is waking up.'],
+  ['Garden in bloom', 'The Sky Garden blooms. A golden statue is built for this month, in your honour!']
+];
+const Story = {
+  key() { return Leaders.month(); },
+  get() {
+    const k = this.key(); let s = stats.story;
+    if (!s || s.k !== k) { s = stats.story = { k, ch: 0, p: 0, months: (s && s.months) || [] }; saveProfile(); }
+    return s;
+  },
+  tasks() {
+    const k = this.key(), r = seeded(k * 7919 + 3), kinds = Object.keys(STORY_TASKS);
+    const out = [];
+    while (out.length < 5) { const t = kinds[Math.floor(r() * kinds.length)]; if (!out.some(o => o.kind === t)) out.push({ kind: t, n: STORY_TASKS[t][1][Math.min(2, Math.floor(out.length / 2))] }); }
+    return out;
+  },
+  task() { const s = this.get(); return s.ch < 5 ? this.tasks()[s.ch] : null; },
+  line(t) { const s = STORY_TASKS[t.kind][0]; return t.n === 1 ? s.replace('{n} ', 'a ').replace(/\{\w+\}/g, '') : s.replace('{n}', t.n).replace(/\{(\w+)\}/g, '$1'); },
+  track(kind, n) {
+    const t = this.task(); if (!t || t.kind !== kind || !(n > 0)) return;
+    const s = this.get();
+    s.p = kind === 'keepup' ? Math.max(s.p, n) : s.p + n;
+    if (s.p >= t.n) this.advance(); else saveProfile();
+  },
+  advance() {
+    const s = this.get(); if (s.ch >= 5) return; s.ch++; s.p = 0;
+    const [title] = STORY_TEXT[s.ch - 1];
+    KK.later(() => { toast('STORY: chapter ' + s.ch + ' done - ' + title + '!', '#14b8c8', 5); Sfx.goal(); }, 800);
+    stats.coins += s.ch === 5 ? 800 : 150; addXP(s.ch === 5 ? 400 : 100, 'story');
+    if (s.ch >= 3 && !stats.skyOpen) { stats.skyOpen = 1; KK.later(() => toast('The portal to the Sky Garden is open! It is in the park', '#4ff0ff', 6), 6000); Garden.drawPortal(); }
+    if (s.ch === 5) { if (!s.months.includes(s.k)) s.months.push(s.k); KK.give('storygl', 'story finished'); Garden.statues(); }
+    profileChanged(); Club.draw(true);
+  },
+  slow() { const t = this.task(); if (t && t.kind === 'tower' && myTowerBest() > 0) this.track('tower', 1); if (t && t.kind === 'acorn' && (Acorns.monthFound() || Acorns.found().length >= 12)) this.track('acorn', 1); }
+};
+{
+  // the challenges already count goals, wins, matches, keep-ups, targets and the tower: the story and the community goal listen too
+  const _track = Quests.track;
+  Quests.track = function (kind, n) {
+    const r = _track.call(this, kind, n);
+    try {
+      if (kind === 'goal') { Story.track('goals', n || 1); if (MS.mode === 'online') Community.add(n || 1); }
+      else if (kind === 'win' || kind === 'match' || kind === 'targets') Story.track(kind, n || 1);
+      else if (kind === 'keepup') Story.track('keepup', Practice.keepUps || 0);
+    } catch (e) { console.warn(e); }
+    return r;
+  };
+  const _emote = Emotes.doEmote;
+  Emotes.doEmote = function (id) { const before = stats.emotes || 0; _emote.call(this, id); if ((stats.emotes || 0) > before) Story.track('emote', 1); };
+}
+const GARDEN = { x: 0, y: 26, z: 5, r: 8 };
+const PORTAL = { x: 7.0, z: 14.0 };
+const Garden = {
+  build() {
+    const G = this.group = new THREE.Group(); G.userData.gsDyn = 1; G.userData.edSkip = 1;
+    G.position.set(GARDEN.x, GARDEN.y, GARDEN.z); World.groups.lobby.add(G);
+    const B = new Builder(), r = seeded(2929), L = seasonLook();
+    // the floating rock and its grass top
+    B.cone('flat', [0, -4.2, 0], GARDEN.r, 8.4, '#7a6a58', 12, [180, 0, 0]);
+    B.cone('flat', [2.2, -5.5, 1.4], 3.2, 5, '#6a5b4a', 8, [180, 20, 0]);
+    B.cone('flat', [-2.6, -4.8, -1.8], 2.6, 4, '#857462', 8, [180, 40, 0]);
+    B.cyl('flat', [0, -0.18, 0], GARDEN.r, 0.36, L.snowCaps ? '#e8eef4' : '#5aa846', 24);
+    B.cyl('plaza', [0, 0.01, 0], 1.6, 0.04, '#ffffff', 20);
+    // a pond, trees, flowers and a ring of little posts round the edge
+    B.cyl('glow', [-3.2, 0.03, 2.6], 1.5, 0.04, '#5ab8e8', 18);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + 0.3, d = 5.6 + r() * 1.2; const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.hypot(x, z - 6) < 2.2 || Math.hypot(x + 3.2, z - 2.6) < 2) continue; (i % 3 ? pine : roundTree)(B, x, z, 0.7 + r() * 0.35, r); }
+    const fl = ['#ff5a8a', '#ffd23f', '#a052e6', '#ffffff', '#ff8c1a'];
+    for (let i = 0; i < 40; i++) { const a = r() * Math.PI * 2, d = 2 + r() * 4.8; B.sphere('lam', [Math.cos(a) * d, 0.12, Math.sin(a) * d], 0.09, fl[i % fl.length], 6); B.cyl('lam', [Math.cos(a) * d, 0.05, Math.sin(a) * d], 0.015, 0.1, '#3a7a2a', 4); }
+    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; B.cyl('wood', [Math.cos(a) * 7.7, 0.35, Math.sin(a) * 7.7], 0.06, 0.7, '#ffffff', 6); }
+    // the way home: an arch at the north edge
+    this.arch(B, 0, -6.2, 0);
+    B.build(World.mat, G);
+    G.traverse(o => { o.userData.gsDyn = 1; });
+    solid('lobby', GARDEN.x, GARDEN.y - 0.5, GARDEN.z, 11.2, 1.0, 11.2);
+    // the sign
+    const sign = canvasMesh(3.0, 0.7, 120); sign.draw((g, W, H) => { drawSignBoard(g, W, H, '#4ff0ff'); text(g, 'THE SKY GARDEN', W / 2, H / 2, 46, '#ffffff', 'center', 900); });
+    sign.mesh.position.set(0, 3.7, -6.2); G.add(sign.mesh);
+    this.statueG = new THREE.Group(); G.add(this.statueG);
+    this.homeDisc = this.disc(); this.homeDisc.position.set(0, 1.45, -6.2); G.add(this.homeDisc);
+    // the portal in the park
+    const P = new Builder(); this.arch(P, PORTAL.x, PORTAL.z, 0);
+    this.portalG = new THREE.Group(); this.portalG.userData.edSkip = 1; World.groups.lobby.add(this.portalG); P.build(World.mat, this.portalG);
+    solid('lobby', PORTAL.x - 1.05, 1.6, PORTAL.z, 0.3, 3.2, 0.3); solid('lobby', PORTAL.x + 1.05, 1.6, PORTAL.z, 0.3, 3.2, 0.3);
+    this.disc0 = this.disc(); this.disc0.position.set(PORTAL.x, 1.45, PORTAL.z); this.portalG.add(this.disc0);
+    this.label = canvasMesh(2.2, 0.5, 120); this.label.mesh.position.set(PORTAL.x, 3.55, PORTAL.z); this.label.mesh.rotation.y = Math.PI; this.portalG.add(this.label.mesh);
+    const back = this.label.mesh.clone(); back.rotation.y = 0; back.position.z += 0.001; this.portalG.add(back);
+    this.drawPortal(); this.statues();
+  },
+  arch(B, x, z, ry) {
+    [-1, 1].forEach(s => { B.box('wall', [x + s * 1.05, 1.6, z], [0.3, 3.2, 0.3], '#d8d2c8'); B.sphere('glow', [x + s * 1.05, 3.3, z], 0.14, '#9ff0ff', 8); });
+    B.box('wall', [x, 3.15, z], [2.5, 0.3, 0.34], '#d8d2c8');
+  },
+  disc() {
+    const { c, g } = canvas(256, 256), rg = g.createRadialGradient(128, 128, 10, 128, 128, 126);
+    rg.addColorStop(0, 'rgba(255,255,255,0.95)'); rg.addColorStop(0.4, 'rgba(120,240,255,0.75)'); rg.addColorStop(1, 'rgba(40,90,220,0.0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 6; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(128, 128, 30 + i * 22, i, i + 3.6); g.stroke(); }
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.95, 32), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.scale.y = 1.45; m.renderOrder = 3; m.userData.gsDyn = 1;
+    return m;
+  },
+  drawPortal() {
+    if (!this.label) return;
+    const open = !!stats.skyOpen;
+    this.disc0.material.color.set(open ? '#ffffff' : '#555a66'); this.disc0.material.opacity = open ? 1 : 0.5;
+    this.label.draw((g, W, H) => { drawSignBoard(g, W, H, open ? '#4ff0ff' : '#9aa5b1'); text(g, open ? 'TO THE SKY GARDEN' : 'SEALED: read the STORY', W / 2, H / 2, open ? 40 : 34, '#ffffff', 'center', 900, W - 30); });
+  },
+  // one golden statue (a monkey on a stand) for every month you finished the story
+  statues() {
+    if (!this.statueG) return;
+    this.statueG.children.slice().forEach(o => { this.statueG.remove(o); disposeGroup(o); });
+    const months = ((stats.story && stats.story.months) || []).slice(-10), B = new Builder();
+    months.forEach((k, i) => {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2, x = Math.cos(a) * 3.6, z = Math.sin(a) * 3.6;
+      B.cyl('wall', [x, 0.3, z], 0.35, 0.6, '#d8d2c8', 12);
+      B.cyl('metal', [x, 0.66, z], 0.22, 0.12, '#ffd23f', 12);
+      B.cyl('metal', [x, 0.92, z], 0.06, 0.45, '#ffd23f', 8);
+      B.cone('metal', [x, 1.42, z], 0.34, 0.6, '#ffd23f', 14, [180, 0, 0]);
+      [-1, 1].forEach(s => B.sphere('metal', [x + s * Math.sin(a) * 0.36, 1.48, z - s * Math.cos(a) * 0.36], 0.08, '#ffd23f', 8));   // the cup's handles
+      B.sphere('glow', [x, 1.85, z], 0.07, '#fff6cf', 8);
+      const sg = canvasMesh(0.9, 0.22, 160); sg.draw((g, W, H) => { roundRect(g, 2, 2, W - 4, H - 4, 12); g.fillStyle = '#10231a'; g.fill(); text(g, MONTH_NAMES[((k % 12) + 12) % 12] + ' ' + Math.floor(k / 12), W / 2, H / 2, 26, '#ffd23f', 'center', 900); });
+      sg.mesh.position.set(x * 1.11, 0.3, z * 1.11); sg.mesh.lookAt(0, 0.3, 0); sg.mesh.rotateY(Math.PI); this.statueG.add(sg.mesh);
+    });
+    if (months.length) B.build(World.mat, this.statueG);
+  },
+  cool: 0,
+  tick(dt, area, h) {
+    if (!this.group) return;
+    const t = now();
+    this.disc0.rotation.z = t * 0.8; this.homeDisc.rotation.z = -t * 0.8;
+    this.cool -= dt;
+    if (area !== 'lobby' || this.cool > 0) return;
+    if (Math.abs(h.x - PORTAL.x) < 0.95 && Math.abs(h.z - PORTAL.z) < 0.45 && h.y < 3.2) {
+      this.cool = 2;
+      if (!stats.skyOpen) { toast('The portal is sealed. Club board > STORY tells you how to open it', '#7a8a99', 3); return; }
+      teleportUp(GARDEN.x, GARDEN.y, GARDEN.z + 3.5, 0); Sfx.dash(); toast('The Sky Garden', '#4ff0ff', 2.5);
+    } else if (Math.abs(h.x - GARDEN.x) < 0.95 && Math.abs(h.z - (GARDEN.z - 6.2)) < 0.45 && h.y > GARDEN.y - 1) {
+      this.cool = 2; teleport(PORTAL.x, PORTAL.z + 1.3, 0); Sfx.dash();
+    }
+  }
+};
+
+// ======================= 14. golden acorns (hidden secrets) =======================
+// 12 golden acorns are hidden round the lobby, the park, the shop, the pitch and the Sky Garden. Touch one (head
+// or hand) for 50 coins. Find all 12 for the Explorer trophy and the Explorer Gloves.
+const ACORNS = [
+  ['tower', 'At the very top of the tower', () => { let best = null; SOLIDS.lobby.forEach(b => { const cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2; if (cx > PK.x0 && cx < PK.x1 && cz > PK.z0 && cz < PK.z1 && (!best || b[4] > best[4])) best = b; }); return best ? [(best[0] + best[3]) / 2, best[4] + 0.4, (best[2] + best[5]) / 2] : null; }],
+  ['gym', 'On top of the jungle gym', () => [PARK.gym[0], groundAt(PARK.gym[0], PARK.gym[1], 99) + 0.4, PARK.gym[1]]],
+  ['wall', 'On top of the climbing wall', () => [PARK.wall[0], groundAt(PARK.wall[0], PARK.wall[1], 99) + 0.4, PARK.wall[1]]],
+  ['online', 'On top of the ONLINE NOW board', () => Acorns.onBoard(Info.online)],
+  ['corner', 'In the far corner of the park', () => [-13.0, groundAt(-13.0, 22.0, 2) + 0.35, 22.0]],
+  ['gate', 'In the corner by the tower gate', () => [-13.3, groundAt(-13.3, 0.5, 2) + 0.35, 0.5]],
+  ['pets', 'At the far end of the pets corner', () => [HALL + HALL_X - 1.0, 0.45, 0]],
+  ['hats', 'In a corner of the hat shop', () => [SHOP_DIV[0] + 0.8, 0.45, -HALL_Z + 0.9]],
+  ['flag', 'By a corner flag on the pitch (practice!)', () => [HW - 0.7, 0.45, CZ + HL - 0.7]],
+  ['sky', 'At the edge of the Sky Garden', () => [GARDEN.x + 5.2, GARDEN.y + 0.4, GARDEN.z + 3.4]],
+  ['podium', 'Behind the podium', () => [0, groundAt(0, 22.3, 2) + 0.35, 22.3]],
+  ['live', 'On top of the LIVE MATCHES board', () => Acorns.onBoard(Live.board)]
+];
+const Acorns = {
+  list: [],
+  onBoard(p) { if (!p || !p.el) return null; const o = p.el.object3D, at = o.getWorldPosition(new V3()); return [at.x, at.y + p.o.h * 0.85 / 2 + 0.25, at.z]; },
+  found() { return stats.acorns || (stats.acorns = []); },
+  monthFound() { const m = stats.acornMonth; return !!(m && m === Leaders.month()); },
+  build() {
+    const geo = new THREE.SphereGeometry(0.1, 12, 10); geo.scale(1, 1.25, 1);
+    const cap = new THREE.SphereGeometry(0.115, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    const gold = new THREE.MeshStandardMaterial({ color: '#ffcf3a', emissive: '#8a5a00', metalness: 0.7, roughness: 0.3 }), brown = new THREE.MeshLambertMaterial({ color: '#7a4a1a', emissive: '#2a1400' });
+    this.list = ACORNS.map(([id], i) => {
+      const g = new THREE.Group(); g.userData.gsDyn = 1; g.userData.edSkip = 1; g.userData.noCull = 1; g.visible = false;
+      g.add(new THREE.Mesh(geo, gold)); const c = new THREE.Mesh(cap, brown); c.position.y = 0.06; g.add(c);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 5), brown); st.position.y = 0.17; g.add(st);
+      return { id, i, g, pos: null };
+    });
+    KK.later(() => this.place(), 9500);
+  },
+  place() {
+    this.list.forEach(a => {
+      try { a.pos = ACORNS[a.i][2](); } catch (e) { a.pos = null; }
+      if (!a.pos || !a.pos.every(Number.isFinite)) return;
+      const area = areaAt(a.pos[0], a.pos[2]), parent = area === 'pitch' ? World.groups.pitch : area === 'hall' ? World.groups.hall : World.groups.lobby;
+      a.g.position.set(a.pos[0], a.pos[1], a.pos[2]); parent.add(a.g);
+      a.g.visible = !this.found().includes(a.id);
+    });
+    this.ready = true;
+  },
+  tick(dt, h) {
+    if (!this.ready) return;
+    const t = now(), hl = R.left && R.left.object3D.getWorldPosition(_akL), hr = R.right && R.right.object3D.getWorldPosition(_akR);
+    this.list.forEach(a => {
+      if (!a.g.visible || !a.pos) return;
+      a.g.rotation.y = t * 1.6; a.g.position.y = a.pos[1] + Math.sin(t * 2 + a.i) * 0.05;
+      const p = a.g.position, d = Math.min(p.distanceTo(h) - (DESKTOP ? 0.5 : 0), hl ? p.distanceTo(hl) : 9, hr ? p.distanceTo(hr) : 9);
+      if (d < 0.75) this.collect(a);
+    });
+  },
+  collect(a) {
+    a.g.visible = false;
+    const f = this.found(); if (f.includes(a.id)) return;
+    f.push(a.id); stats.acornMonth = Leaders.month();
+    stats.coins += 50; profileChanged(); Sfx.coin(); Haptics.pulse(0.8, 200);
+    Emotes.confetti(a.g.position.clone(), ['#ffd23f', '#ffffff', '#c9952e']);
+    toast('Golden acorn ' + f.length + ' of 12!  +50 coins', '#c9952e', 3.5);
+    Story.track('acorn', 1);
+    if (f.length >= 12) KK.later(() => { toast('You found every golden acorn! EXPLORER', '#ffd23f', 5); KK.give('explorergl', 'all 12 acorns'); }, 3800);
+    Club.draw(true);
+  }
+};
+const _akL = new V3(), _akR = new V3();
+
+// ======================= 15. Saturday tournaments =======================
+// Every Saturday (UTC) there are tournament lobbies for each rank group. A win is 3 points, a loss 1. Points
+// travel with the leaderboard gossip. After Saturday the top 3 get coins, a trophy, the Tournament Gloves and
+// the Champion Crown celebration; everyone who played 3 matches gets 300 coins.
+const Tour = {
+  mine() { const t = stats.tour; return t && t.td === KK.satDay() ? t : { td: KK.satDay(), p: 0, m: 0, w: 0 }; },
+  standings() {
+    const td = KK.satDay(), me = this.mine(), all = Object.values(Leaders.map).filter(e => e.td === td && e.tp > 0 && e.id !== stats.id).map(e => ({ id: e.id, name: e.name, rank: e.rank, p: e.tp }));
+    if (me.p > 0) all.push({ id: stats.id, name: myName(), rank: getRank().name, p: me.p, me: true });
+    return all.sort((a, b) => b.p - a.p);
+  },
+  join() {
+    if (!KK.saturday()) { toast('Tournaments are on Saturdays', '#8a1c22'); return; }
+    if (Net.role) { toast('Leave your lobby first'); return; }
+    if (!Net.available()) { toast('Online play could not load. Check your internet.', '#8a1c22'); return; }
+    const g = Lobby.mine(), keys = [1, 2, 3].map(i => 'tour-' + GROUPS[g][3] + '-' + i);
+    Net.setStatus('Finding a tournament match...');
+    Net.probe(keys, counts => {
+      let best = keys[0], most = -1;
+      keys.forEach(k => { const n = counts[k] || 0; if (n < 6 && n > most) { most = n; best = k; } });
+      Lobby.join({ key: best, label: 'Tournament ' + GROUPS[g][0] + ' ' + (keys.indexOf(best) + 1), ranked: true, tour: true });
+    });
+  },
+  result(won) {
+    if (!KK.saturday()) return;
+    const t = stats.tour = this.mine(); t.m++; if (won) t.w++; t.p += won ? 3 : 1;
+    saveProfile();
+    KK.later(() => toast('Tournament: +' + (won ? 3 : 1) + ' points (' + t.p + ' today)', '#c0262d', 4), 6000);
+  },
+  // the Saturday is over: hand out the prizes once
+  slow() {
+    const t = stats.tour;
+    if (!t || !t.td || t.paid || KK.day() <= t.td) return;
+    t.paid = 1;
+    const list = Object.values(Leaders.map).filter(e => e.td === t.td && e.tp > 0 && e.id !== stats.id).map(e => e.tp).concat([t.p]).sort((a, b) => b - a);
+    const place = list.indexOf(t.p) + 1;
+    if (t.p > 0 && place >= 1 && place <= 3) {
+      stats.tourWins = (stats.tourWins || 0) + 1; saveProfile();
+      KK.pay([1500, 1000, 500][place - 1], 'Saturday tournament: you came ' + ['1st', '2nd', '3rd'][place - 1] + '!', '#c0262d');
+      KK.give('tourgl', 'tournament top 3'); Celebs.unlock('crown');
+    } else if (t.m >= 3) KK.pay(300, 'thanks for playing the tournament', '#c0262d');
+    saveProfile();
+  }
+};
+
+// ======================= 16. goal celebrations =======================
+// Buy one (or win one), pick it on the Club board, and it goes off over your head every time you score. Everyone
+// in the match (or the lobby, when you test it) sees it.
+const CELEBS = [
+  ['fireworks', 'Fireworks', 600, 'victory', '\u{1F386}', ['#ff4fa3', '#ffd23f', '#4ff0ff', '#ffffff'], 9, 3],
+  ['hearts', 'Heart Storm', 400, 'wave', '\u{1F496}', ['#ff2f6d', '#ff8fb3', '#ffffff'], 5, 2],
+  ['lightning', 'Lightning', 800, 'flex', '⚡', ['#ffe14d', '#ffffff', '#7fd4ff'], 11, 0],
+  ['goldrain', 'Gold Rain', 900, 'dance', '\u{1F4B0}', ['#ffd23f', '#e0a800', '#fff0a0'], 4, 6],
+  ['dragon', 'Dragon Fire', 1000, 'chest', '\u{1F525}', ['#ff5a1f', '#ffd23f', '#c0262d'], 8, 1],
+  ['disco', 'Disco Party', 700, 'dance', '\u{1F57A}', ['#a052e6', '#39ff88', '#2d7dff', '#ff4fa3'], 6, 2],
+  ['snow', 'Snowstorm', 500, 'victory', '❄️', ['#ffffff', '#9fe8ff', '#d0e8ff'], 5, 3],
+  ['star', 'Streak Star', 0, 'victory', '⭐', ['#ffd23f', '#ff8c1a', '#ffffff'], 7, 3],
+  ['crown', 'Champion Crown', 0, 'victory', '\u{1F451}', ['#ffd23f', '#c0262d', '#ffffff'], 8, 4]
+];
+const Celebs = {
+  icons: {},
+  get(id) { return CELEBS.find(c => c[0] === id); },
+  owned(id) { return (stats.celebs || []).includes(id); },
+  equipped() { return this.owned(stats.celeb) ? stats.celeb : null; },
+  unlock(id) { const l = stats.celebs || (stats.celebs = []); if (l.includes(id)) return; l.push(id); if (!stats.celeb) stats.celeb = id; profileChanged(); KK.later(() => toast('New celebration: ' + this.get(id)[1] + '!', '#ff4fa3', 4), 1500); },
+  tap(id) {
+    const c = this.get(id);
+    if (this.owned(id)) { stats.celeb = stats.celeb === id ? null : id; profileChanged(); toast(stats.celeb ? 'Celebration: ' + c[1] : 'No celebration', '#ff4fa3', 2); Club.draw(true); return; }
+    if (!c[2]) { toast(id === 'star' ? 'Win it with a 7-day login streak' : 'Win it in a Saturday tournament (top 3)', '#7a8a99', 3); return; }
+    if (stats.coins < c[2]) { toast('You need ' + c[2] + ' coins', '#8a1c22'); return; }
+    stats.coins -= c[2]; (stats.celebs = stats.celebs || []).push(id); stats.celeb = id; profileChanged();
+    Sfx.coin(); toast('Bought ' + c[1] + '! It plays when you score', '#ff4fa3', 3); Club.draw(true);
+    this.test();
+  },
+  iconTex(c) {
+    if (this.icons[c[0]]) return this.icons[c[0]];
+    const { c: cv, g } = canvas(128, 128);
+    g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fillStyle = 'rgba(255,255,255,0.92)'; g.fill();
+    g.font = '76px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c[4], 64, 70);
+    return (this.icons[c[0]] = tex(cv));
+  },
+  fx(at, c) {
+    if (!this.bursts) { this.bursts = [0, 1, 2].map(() => { const b = makeBurst(200, 0.12); b.renderOrder = 4; R.scene.object3D.add(b); return b; }); this.k = 0; World.anim.push((t, dt) => this.bursts.forEach(b => stepBurst(b, dt, c ? 3 : 3))); }
+    const [, , , , , cols, speed, up] = c;
+    fireBurst(this.bursts[this.k++ % 3], at, cols, speed, 2.4, up);
+    if (c[0] === 'fireworks' || c[0] === 'crown') KK.later(() => fireBurst(this.bursts[this.k++ % 3], at.clone().add(new V3(0, 1.5, 0)), cols, speed * 0.8, 2, 1), 400);
+  },
+  // on another player's monkey: their arms move and the icon shows over their head
+  playOn(a, id) {
+    const c = this.get(id.slice(4)); if (!a || !c) return;
+    a.emote = { id: c[3], t0: now() };
+    if (!a.emoIcon) { a.emoIcon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); a.emoIcon.scale.set(0.32, 0.32, 1); a.root.add(a.emoIcon); }
+    a.emoIcon.material.map = this.iconTex(c); a.emoIcon.material.needsUpdate = true; a.emoIcon.visible = true;
+    this.fx(a.head.position.clone().add(new V3(0, 0.6, 0)), c);
+  },
+  // you scored: your celebration goes off and everyone is told
+  mine() {
+    const id = this.equipped(); if (!id) return;
+    const c = this.get(id);
+    KK.later(() => {
+      this.fx(headWorld(new V3()).add(new V3(0, 0.7, 0)), c);
+      if (MS.mode === 'online' && Net.role) Net.sendEmote('cel:' + id); else Plaza.sendEmote('cel:' + id);
+    }, 350);
+  },
+  test() { const id = this.equipped(); if (id) { const c = this.get(id); this.fx(headWorld(new V3()).add(new V3(0, 0.7, 0)), c); Plaza.sendEmote('cel:' + id); } }
+};
+{
+  const _valid = Emotes.valid, _play = Emotes.play;
+  Emotes.valid = function (id) { return _valid.call(this, id) || (typeof id === 'string' && id.startsWith('cel:') && !!Celebs.get(id.slice(4))); };
+  Emotes.play = function (a, id) { if (typeof id === 'string' && id.startsWith('cel:')) return Celebs.playOn(a, id); return _play.call(this, a, id); };
+}
+
+// ======================= 17. coach tips + the Pro Moves course =======================
+const TIPS = [
+  'Swing both arms down hard and push off the ground: long, strong swings are faster than quick little ones.',
+  'Dash (A) right before you reach the ball to hit it much harder.',
+  'Hit the ball low and under it to lift it over players.',
+  'Hit the top of the ball to keep it on the ground.',
+  'Run into the ball to dribble it. Small steps keep it close.',
+  'Watch the outline: red players are the other team.',
+  'Stay between the ball and your own goal when you defend.',
+  'Pass to a teammate who is closer to the goal: the ball moves faster than you.',
+  'Keep-ups: soft taps, right under the ball. Big hits send it away.',
+  'Volleys (hitting the ball in the air) are the hardest to save.',
+  'In the rain the ball skids further. Shoot earlier!',
+  'Wind pushes the ball. Aim a little into the wind.',
+  'Corners of the goal are hard to reach. Aim away from the keeper.',
+  'Climb the tower every month: your time goes on the board.',
+  'Your goals are saved as clips: watch them on the Club board.'
+];
+const Tips = {
+  i: Math.floor(Math.random() * TIPS.length), t: 0,
+  cur() { return TIPS[this.i % TIPS.length]; },
+  next() { this.i = (this.i + 1) % TIPS.length; drawPractice(); Club.draw(true); return this.cur(); },
+  // while you wait for a match to start, a tip on your watch every 15 seconds
+  tick(dt) {
+    this.t += dt;
+    if (this.t < 15) return; this.t = 0;
+    if (MS.mode === 'online' && (MS.phase === 'waiting' || MS.phase === 'starting') && !MS.watching) wristNote('TIP: ' + this.next(), '#7fd4ff', 7);
+  }
+};
+const PRO_DRILLS = [
+  ['touch', 'Touch the ball'],
+  ['juggle', '5 keep-ups in a row'],
+  ['high', 'Hit the ball higher than 4 metres'],
+  ['dash', 'Hit the ball while dashing (A)'],
+  ['far', 'Score from 12 metres or more out'],
+  ['volley', 'Score a volley (hit it in the air)']
+];
+const Pro = {
+  on: false, last: null,
+  done() { return stats.pro || (stats.pro = []); },
+  start() { Practice.start('pro'); },
+  begin() { this.on = true; this.last = null; toast('PRO MOVES: ' + this.goal()[1], '#2d7dff', 4); wristNote(this.goal()[1], '#7fd4ff', 6); },
+  goal() { return PRO_DRILLS.find(d => !this.done().includes(d[0])) || null; },
+  pass(id) {
+    const d = this.done(); if (d.includes(id) || !this.on) return;
+    d.push(id); saveProfile(); Sfx.coin(); Haptics.pulse(0.7, 150);
+    const nx = this.goal();
+    toast('Drill done: ' + PRO_DRILLS.find(x => x[0] === id)[1] + (nx ? '.  Next: ' + nx[1] : ''), '#2c8a1f', 4);
+    if (!nx && !stats.proDone) { stats.proDone = 1; saveProfile(); KK.later(() => { KK.pay(300, 'Pro Moves course finished!', '#2d7dff'); KK.give('progl', 'Pro Moves'); }, 1500); }
+    Club.draw(true);
+  },
+  touch(touch) {
+    if (!this.on || !touch || !touch.touched) return;
+    const b = Ball.pos;
+    this.last = { x: b.x, y: b.y, z: b.z, air: b.y > BALL_R + 0.35, dash: Move.dashing > 0 || now() - (this.dashAt || -9) < 0.35 };
+    this.pass('touch');
+    if (this.last.dash) this.pass('dash');
+    if ((Practice.keepUps || 0) >= 5) this.pass('juggle');
+  },
+  tick() { if (this.on && Ball.pos.y > 4) this.pass('high'); if (this.on && Move.dashing > 0) this.dashAt = now(); },
+  goalScored(s) {
+    if (!this.on || !this.last) return;
+    const zl = CZ + s * HL, dist = Math.abs(this.last.z - zl);
+    if (dist >= 12) this.pass('far');
+    if (this.last.air) this.pass('volley');
+  },
+  hud() {
+    const g = this.goal(), n = this.done().length;
+    return { title: 'PRO MOVES ' + n + ' / ' + PRO_DRILLS.length, big: g ? (PRO_DRILLS.indexOf(g) + 1) + '. ' + g[1] : 'ALL DONE!', line: g ? 'TIP: ' + Tips.cur() : 'You finished the course. Free practice now', watch: g ? g[1] : 'Course done' };
+  }
+};
+{
+  const P = Practice, _start = P.start, _tick = P.tick, _event = P.event, _update = P.update, _stop = P.stop;
+  P.start = function (kind) { const pro = kind === 'pro'; _start.call(this, pro ? 'free' : kind); Pro.on = false; if (pro) { this.kind = 'pro'; Pro.begin(); this.update(); } };
+  P.tick = function (dt, touch) { if (this.kind === 'pro') { Pro.tick(); Pro.touch(touch); } return _tick.call(this, dt, touch); };
+  P.event = function (type, info) { if (this.kind === 'pro' && type === 'goal') Pro.goalScored(info); if (type === 'goal' && this.kind !== 'keepup') Celebs.mine(); return _event.call(this, type, info); };
+  P.update = function () { if (this.kind === 'pro') { MS.practice = Pro.hud(); return; } return _update.call(this); };
+  P.stop = function () { Pro.on = false; return _stop.call(this); };
+}
+
+// ======================= 18. creator mode: share maps =======================
+// On a computer the map editor is for everyone now (the button at the top of the screen). "Share my map" on the
+// Club board sends your layout to everyone in the shared lobby; anyone can Visit it (the game reloads with that
+// map) and go back to their own lobby from the Y menu.
+const Maps = {
+  KEY: 'kk_visit', shared: new Map(), visit: null, shareT: 0,
+  visiting() {
+    try { const v = JSON.parse(sessionStorage.getItem(this.KEY) || 'null'); if (v && v.L && v.L.v) { this.visit = v; return v.L; } } catch (e) {}
+    return null;
+  },
+  myLayout() { try { const s = JSON.parse(localStorage.getItem(Editor.KEY) || 'null'); if (s && s.v && (Object.keys(s.moved || {}).length || (s.added || []).length)) return s; } catch (e) {} return null; },
+  clean(L) {
+    if (!L || typeof L !== 'object' || L.v !== 2) return null;
+    const out = { v: 2, moved: {}, added: [] }, num = a => Array.isArray(a) && a.length >= 7 && a.length <= 8 && a.every(Number.isFinite);
+    Object.keys(L.moved || {}).slice(0, 600).forEach(k => { if (typeof k === 'string' && k.length < 60 && num(L.moved[k])) out.moved[k] = L.moved[k].map(v => clamp(v, -400, 400)); });
+    (L.added || []).slice(0, 300).forEach(a => {
+      if (!a || !num(a.T)) return;
+      const T = a.T.map(v => clamp(v, -400, 400));
+      if (typeof a.src === 'string' && a.src.length < 60) out.added.push({ src: a.src, T });
+      else if (a.shape && typeof a.shape === 'object') out.added.push({ shape: { t: String(a.shape.t || 'box').slice(0, 12), m: String(a.shape.m || 'wall').slice(0, 12), c: /^#[0-9a-f]{6}$/i.test(a.shape.c) ? a.shape.c : '#ffffff', size: Array.isArray(a.shape.size) ? a.shape.size.slice(0, 3).map(v => clamp(+v || 1, 0.05, 40)) : [1, 1, 1] }, T });
+    });
+    return out;
+  },
+  share() {
+    const L = this.myLayout();
+    if (!L) { toast('Build something with the map editor first (on a computer)', '#8a1c22', 4); return; }
+    stats.shareMap = !stats.shareMap; saveProfile();
+    if (stats.shareMap) { this.shareT = 0; toast('Sharing your map with everyone in the lobby', '#2c8a1f', 4); } else toast('Stopped sharing your map');
+    Club.draw(true);
+  },
+  tick(dt) {
+    this.shareT -= dt;
+    if (!stats.shareMap || this.shareT > 0 || !Plaza.role || this.visit) return;
+    this.shareT = 45;
+    const L = this.myLayout(); if (L) X.send('map', { n: myName(), L });
+  },
+  on(m) {
+    const pid = Safety.validPid(m.pid), L = this.clean(m.d && m.d.L); if (!pid || !L || pid === stats.id) return;
+    this.shared.set(pid, { pid, name: cleanName(m.d.n) || 'Player', L, at: now(), n: Object.keys(L.moved).length + L.added.length });
+    if (this.shared.size > 12) this.shared.delete(this.shared.keys().next().value);
+  },
+  rows() { return [...this.shared.values()].sort((a, b) => b.at - a.at).slice(0, 4); },
+  go(e) {
+    try { sessionStorage.setItem(this.KEY, JSON.stringify({ name: e.name, L: e.L })); } catch (x) { toast('Could not open that map'); return; }
+    toast('Opening ' + e.name + "'s map...", '#2c8a1f', 3);
+    setTimeout(() => location.reload(), 900);
+  },
+  paste() {
+    const s = window.prompt('Paste a map code (GSLAYOUT2 ...)'); if (!s) return;
+    let L = null; try { L = this.clean(JSON.parse(String(s).trim().replace(/^GSLAYOUT2\s*/, ''))); } catch (e) {}
+    if (!L) { toast('That is not a map code', '#8a1c22'); return; }
+    this.go({ name: 'Pasted', L });
+  },
+  home() { try { sessionStorage.removeItem(this.KEY); } catch (e) {} toast('Back to your lobby...', '#2c8a1f', 2); setTimeout(() => location.reload(), 700); }
+};
+{
+  // while you visit someone's map, the editor never saves over your own one
+  const _save = Editor.save;
+  Editor.save = function () { if (Maps.visit) return; return _save.call(this); };
+}
+
+// ======================= the CLUB board and the LIVE MATCHES board =======================
+const CLUB_TABS = [['streak', 'STREAK', '#ff8c1a'], ['events', 'EVENTS', '#3fae29'], ['tour', 'TOURNEY', '#c0262d'], ['cards', 'CARDS', '#a052e6'], ['clan', 'CLAN', '#2d7dff'], ['story', 'STORY', '#14b8c8'],
+  ['secrets', 'SECRETS', '#c9952e'], ['celebrate', 'CELEBRATE', '#ff4fa3'], ['pro', 'PRO', '#1d4fa8'], ['clips', 'CLIPS', '#e8483f'], ['room', 'ROOM', '#7a5af5'], ['maps', 'MAPS', '#2c8a1f']];
+const CLUB_AT = [-1.65, -8.9, [-0.9, 0]], LIVE_AT = [1.15, -8.9, [0.6, 0]];   // north of the plaza, behind PLAY ONLINE, facing the plaza
+const Club = {
+  tab: 'streak', btns: [], sigT: 0, cardSet: 0,
+  build() {
+    const P = this.p = infoBoard(CLUB_AT[0], CLUB_AT[1], 3.4, 3.0, 'KNUCKLE CLUB', '#e0a800', CLUB_AT[2]);
+    P.el.object3D.userData.edSkip = 1;
+    this.tab = CLUB_TABS.some(t => t[0] === stats.clubTab) ? stats.clubTab : 'streak';
+    this.tabBtns = CLUB_TABS.map(([id, label, col], i) => button(P.el, { x: -1.375 + (i % 6) * 0.55, y: 1.12 - Math.floor(i / 6) * 0.205, w: 0.52, h: 0.18, label, color: col, onClick: () => this.show(id) }));
+    const B = (tab, o) => { const b = button(P.el, o); b.tab = tab; this.btns.push(b); return b; };
+    // STREAK
+    // EVENTS
+    // TOURNEY
+    this.tourBtn = B('tour', { x: 0, y: -1.2, w: 1.6, h: 0.22, label: 'JOIN TOURNAMENT', color: '#c0262d', onClick: () => Tour.join() });
+    // CARDS: pick a set
+    B('cards', { x: -1.4, y: -1.22, w: 0.4, h: 0.2, label: '◀', color: '#a052e6', onClick: () => { this.cardSet = (this.cardSet + SHOP_TYPES.length - 1) % SHOP_TYPES.length; this.draw(true); } });
+    B('cards', { x: 1.4, y: -1.22, w: 0.4, h: 0.2, label: '▶', color: '#a052e6', onClick: () => { this.cardSet = (this.cardSet + 1) % SHOP_TYPES.length; this.draw(true); } });
+    // CLAN
+    this.clanBtn = B('clan', { x: -0.55, y: 0.5, w: 1.0, h: 0.2, label: 'Make or join a clan', color: '#2d7dff', onClick: () => openKeyboard('Clan tag (2 to 4 letters)', 4, t => Clans.set(t), true) });
+    this.clanLeave = B('clan', { x: 0.65, y: 0.5, w: 0.8, h: 0.2, label: 'Leave clan', color: '#c0262d', onClick: () => Clans.leave() });
+    // STORY
+    this.skyBtn = B('story', { x: 0, y: -1.22, w: 1.5, h: 0.2, label: 'Go to the Sky Garden', color: '#14b8c8', onClick: () => { if (!stats.skyOpen) { toast('Finish chapter 3 to open the Sky Garden'); return; } teleportUp(GARDEN.x, GARDEN.y, GARDEN.z + 3.5, 0); } });
+    // CELEBRATE: 9 buttons
+    this.celBtns = CELEBS.map((c, i) => B('celebrate', { x: -1.08 + (i % 3) * 1.08, y: 0.42 - Math.floor(i / 3) * 0.36, w: 1.0, h: 0.28, label: c[4] + ' ' + c[1], color: '#ff4fa3', onClick: () => Celebs.tap(c[0]) }));
+    B('celebrate', { x: 0, y: -0.78, w: 1.1, h: 0.2, label: 'Try it now', color: '#7a5af5', onClick: () => { if (!Celebs.equipped()) toast('Pick a celebration first'); else Celebs.test(); } });
+    // PRO
+    B('pro', { x: -0.55, y: -1.22, w: 1.0, h: 0.22, label: 'Start Pro Moves', color: '#1d4fa8', sub: 'on the practice pitch', onClick: () => Pro.start() });
+    B('pro', { x: 0.65, y: -1.22, w: 0.8, h: 0.22, label: 'Next tip', color: '#2d7dff', onClick: () => Tips.next() });
+    // CLIPS: 4 clip rows + play/save/delete
+    this.clipBtns = [0, 1, 2, 3].map(i => B('clips', { x: -1.08, y: 0.5 - i * 0.27, w: 1.0, h: 0.22, label: ' ', color: '#e8483f', onClick: () => { Clips.play(i); this.draw(true); } }));
+    this.clipSave = B('clips', { x: -1.08, y: -0.68, w: 1.0, h: 0.2, label: 'Save video', color: '#3fae29', onClick: () => Clips.record(Clips.cur) });
+    this.clipDel = B('clips', { x: -1.08, y: -0.93, w: 1.0, h: 0.18, label: 'Delete clip', color: '#7a8a99', onClick: () => Clips.remove(Clips.cur) });
+    this.screen = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 1.08), new THREE.MeshBasicMaterial({ map: Clips.rt.texture, fog: false }));
+    this.screen.position.set(0.52, -0.05, 0.03); this.screen.visible = false; P.el.object3D.add(this.screen);
+    // ROOM rules
+    this.ruleBtns = Object.keys(RULE_OPTS).map((k, i) => B('room', { x: 0.55, y: 0.5 - i * 0.3, w: 1.0, h: 0.24, label: ' ', color: '#7a5af5', onClick: () => { Rules.next(k); this.draw(true); } }));
+    B('room', { x: -0.85, y: -1.2, w: 1.2, h: 0.22, label: 'Bot Match', color: '#ff8c1a', sub: 'with these rules', onClick: () => Bots.start() });
+    B('room', { x: 0.55, y: -1.2, w: 1.2, h: 0.22, label: 'Create Code', color: '#ff4fa3', sub: 'with these rules', onClick: () => Lobby.makePrivate() });
+    // MAPS
+    this.mapBtns = [0, 1, 2, 3].map(i => B('maps', { x: 1.05, y: 0.22 - i * 0.25, w: 0.7, h: 0.22, label: 'Visit', color: '#2c8a1f', onClick: () => { const e = Maps.rows()[i]; if (e) Maps.go(e); } }));
+    this.mapShare = B('maps', { x: -0.95, y: -0.95, w: 1.15, h: 0.22, label: 'Share my map', color: '#2d7dff', onClick: () => Maps.share() });
+    this.mapPaste = B('maps', { x: 0.3, y: -0.95, w: 1.15, h: 0.22, label: 'Paste a map code', color: '#7a5af5', onClick: () => Maps.paste() });
+    this.mapHome = B('maps', { x: 0, y: -1.22, w: 1.6, h: 0.2, label: 'Back to my lobby', color: '#c0262d', onClick: () => Maps.home() });
+    this.show(this.tab);
+  },
+  show(id) {
+    this.tab = id; stats.clubTab = id; saveProfile();
+    if (id !== 'clips' && Clips.playing && !Clips.rec) Clips.stop();
+    if (id === 'clips' && !Clips.playing && Clips.list.length) Clips.play(Clips.cur);
+    this.draw(true);
+  },
+  goTo() { const f = CLUB_AT[2], dx = f[0] - CLUB_AT[0], dz = f[1] - CLUB_AT[1], d = Math.hypot(dx, dz); teleport(CLUB_AT[0] + dx / d * 2.4, CLUB_AT[1] + dz / d * 2.4, Math.atan2(dx, dz)); },
+  label(b, label, color, sub, off) { b.set(label, color, sub || '', !!off); },
+  draw(force) {
+    const P = this.p; if (!P) return;
+    const tab = this.tab;
+    this.tabBtns.forEach((b, i) => { const t = CLUB_TABS[i]; b.set(t[1], t[0] === tab ? '#10231a' : t[2]); });
+    this.btns.forEach(b => b.show(b.tab === tab));
+    if (this.screen) this.screen.visible = tab === 'clips' && Clips.list.length > 0;
+    // buttons whose words change
+    if (tab === 'tour') this.label(this.tourBtn, Net.lobby && Net.lobby.tour ? 'IN A TOURNAMENT MATCH' : 'JOIN TOURNAMENT', '#c0262d', KK.saturday() ? 'today: 3 lobbies for your rank' : 'opens on Saturday', !KK.saturday() || !!Net.role);
+    if (tab === 'clan') { this.label(this.clanBtn, Clans.mine() ? 'Change clan' : 'Make or join a clan', '#2d7dff'); this.clanLeave.show(!!Clans.mine()); }
+    if (tab === 'story') this.label(this.skyBtn, 'Go to the Sky Garden', '#14b8c8', stats.skyOpen ? '' : 'opens after chapter 3', !stats.skyOpen);
+    if (tab === 'celebrate') this.celBtns.forEach((b, i) => { const c = CELEBS[i], own = Celebs.owned(c[0]), on = Celebs.equipped() === c[0]; b.set(c[4] + ' ' + c[1], on ? '#2c8a1f' : own ? '#ff4fa3' : '#7a5af5', on ? 'ON (tap to turn off)' : own ? 'owned: tap to use' : c[2] ? c[2] + ' coins' : 'prize only'); });
+    if (tab === 'clips') { this.clipBtns.forEach((b, i) => { const c = Clips.list[i]; b.show(!!c); if (c) b.set((i === Clips.cur ? '▶ ' : '') + c.label, i === Clips.cur ? '#c0262d' : '#e8483f', new Date(c.at).toLocaleDateString()); }); this.clipSave.show(Clips.list.length > 0); this.clipDel.show(Clips.list.length > 0); }
+    if (tab === 'room') this.ruleBtns.forEach((b, i) => { const k = Object.keys(RULE_OPTS)[i], o = Rules.opt(k); b.set(RULE_OPTS[k][0] + ': ' + o[1], o === RULE_OPTS[k][1][0] ? '#7a5af5' : '#ff8c1a', 'tap to change'); });
+    if (tab === 'maps') {
+      const rows = Maps.rows(); this.mapBtns.forEach((b, i) => b.show(!!rows[i]));
+      this.mapShare.show(!!Maps.myLayout()); this.label(this.mapShare, stats.shareMap ? 'Stop sharing' : 'Share my map', stats.shareMap ? '#c0262d' : '#2d7dff');
+      this.mapPaste.show(DESKTOP); this.mapHome.show(!!Maps.visit);
+    }
+    const sig = tab + JSON.stringify(this.data(tab));
+    if (!force && sig === this.lastSig) return;
+    this.lastSig = sig;
+    P.redraw(sig, (g, W, H) => this.paint(g, W, H, tab));
+  },
+  data(tab) {
+    switch (tab) {
+      case 'streak': return [Streak.shown(), stats.streak && stats.streak.last, stats.buddy, (stats.buddies || []).length, Placement.active() && stats.place.n];
+      case 'events': return [Community.total(), Community.mine(), KK.weekend(), Leaders.week(), stats.cgPaid];
+      case 'tour': return [Tour.standings().slice(0, 8).map(e => e.id + e.p), KK.saturday(), Math.floor(Date.now() / 60000)];
+      case 'cards': return [this.cardSet, Cards.total(), JSON.stringify(stats.cardSets || [])];
+      case 'clan': return [Clans.mine(), Clans.board().slice(0, 7).map(b => b.tag + b.w + b.n)];
+      case 'story': return [stats.story, stats.skyOpen];
+      case 'secrets': return [Acorns.found().length];
+      case 'celebrate': return [stats.coins, stats.celeb, stats.celebs];
+      case 'pro': return [Tips.i, (stats.pro || []).length];
+      case 'clips': return [Clips.list.length, Clips.cur];
+      case 'room': return [stats.roomRules];
+      case 'maps': return [Maps.rows().map(e => e.pid + e.n), stats.shareMap, !!Maps.visit];
+    }
+    return null;
+  },
+  paint(g, W, H, tab) {
+    const P = this.p, X = x => KK.px(P, x), Y = y => KK.py(P, y), L = 70, R2 = W - 70, MID = W / 2;
+    const hdr = (s, y, col) => text(g, s, MID, Y(y), 34, col || '#10231a', 'center', 900, W - 120);
+    const ln = (s, y, size, col, al, x, mw) => text(g, s, al === 'left' ? (x === undefined ? L : x) : al === 'right' ? (x === undefined ? R2 : x) : (x === undefined ? MID : x), Y(y), size || 26, col || '#334455', al || 'center', 700, mw || W - 140);
+    switch (tab) {
+      case 'streak': {
+        const s = Streak.get(), n = Streak.shown(), day = n ? Streak.dayOf(n) : 0;
+        hdr(n ? 'LOGIN STREAK: ' + n + ' DAY' + (n === 1 ? '' : 'S') : 'START A LOGIN STREAK', 0.7, '#ff8c1a');
+        for (let i = 0; i < 7; i++) {
+          const x0 = X(-1.5 + i * 0.43), w = X(0.38) - X(0), y0 = Y(0.55), h = Y(0.0) - Y(0.55), got = i < day;
+          roundRect(g, x0, y0, w, h, 16); g.fillStyle = got ? '#ff8c1a' : i === day ? '#fff0d8' : 'rgba(16,35,26,0.08)'; g.fill();
+          text(g, 'DAY ' + (i + 1), x0 + w / 2, y0 + 26, 20, got ? '#ffffff' : '#556677', 'center', 900);
+          text(g, '+' + (100 + STREAK_EXTRA[i]), x0 + w / 2, y0 + h / 2 + 4, 26, got ? '#ffffff' : '#10231a', 'center', 900);
+          text(g, i === 6 ? 'GLOVES!' : 'coins', x0 + w / 2, y0 + h - 22, 18, got ? '#ffffff' : '#556677', 'center', 800);
+        }
+        ln(s.last === Streak.key(Date.now()) ? 'Done today! Come back tomorrow for day ' + (n + 1) + '.' : 'Play today to keep your streak going!', -0.14, 26, '#10231a');
+        ln('Best streak: ' + (s.best || 0) + ' days', -0.32, 22, '#556677');
+        roundRect(g, X(-1.55), Y(-0.45), X(1.55) - X(-1.55), Y(-1.35) - Y(-0.45), 20); g.fillStyle = 'rgba(255,79,163,0.1)'; g.fill();
+        text(g, 'PLAY WITH A FRIEND', MID, Y(-0.6), 28, '#ff4fa3', 'center', 900);
+        ln('Add a friend (Y menu > Friends and party), then play a match together:', -0.8, 22);
+        ln(stats.buddy ? 'You got the Buddy Gloves!  Every new friend you play with: +200 coins' : 'you BOTH get the Buddy Gloves. Every new friend after that: +200 coins', -0.98, 22, stats.buddy ? '#2c8a1f' : '#334455');
+        ln('Friends you have played with: ' + (stats.buddies || []).length, -1.18, 22, '#556677');
+        if (Placement.active()) ln('Ranked placement: ' + stats.place.n + ' of 5 matches played', -1.42, 20, '#7a5af5');
+        break;
+      }
+      case 'events': {
+        const ev = Rules.weekEvent(), on = KK.weekend();
+        hdr(on ? 'THIS WEEKEND: ' + ev[1].toUpperCase() + '!' : 'NEXT WEEKEND: ' + ev[1].toUpperCase(), 0.7, on ? '#ff2fb0' : '#10231a');
+        ln(on ? 'Every public match and Bot Match has it today. Go play!' : 'Saturday and Sunday every public match gets a special rule.', 0.5, 24);
+        ln('(Room rules on the ROOM tab let you play it any day.)', 0.32, 20, '#556677');
+        roundRect(g, X(-1.55), Y(0.15), X(1.55) - X(-1.55), Y(-1.3) - Y(0.15), 20); g.fillStyle = 'rgba(63,174,41,0.1)'; g.fill();
+        text(g, 'COMMUNITY GOAL', MID, Y(0.0), 30, '#3fae29', 'center', 900);
+        const tot = Community.total();
+        ln('Everyone together: score ' + COMM_TARGET + ' goals in matches this week', -0.2, 24, '#10231a');
+        KK.bar(g, X(-1.35), Y(-0.33), X(1.35) - X(-1.35), 44, tot / COMM_TARGET, '#3fae29');
+        text(g, Math.min(tot, COMM_TARGET) + ' / ' + COMM_TARGET, MID, Y(-0.33) + 22, 26, '#10231a', 'center', 900);
+        ln('Your goals: ' + Community.mine() + '    Players helping: ' + Community.helpers(), -0.62, 22, '#334455');
+        ln(stats.cgPaid === Leaders.week() ? 'DONE! You got 500 coins and 2 cards.' : 'Reward for everyone who helps: 500 coins, 2 cards, Community Gloves', -0.82, 22, stats.cgPaid === Leaders.week() ? '#2c8a1f' : '#334455');
+        ln('Totals grow as you meet more players online.', -1.05, 20, '#556677');
+        break;
+      }
+      case 'tour': {
+        const sat = KK.saturday(), st = Tour.standings(), me = Tour.mine();
+        hdr(sat ? 'SATURDAY TOURNAMENT: ON NOW!' : 'SATURDAY TOURNAMENT', 0.7, '#c0262d');
+        ln(sat ? 'Win = 3 points, loss = 1 point. Top 3 win coins, a trophy and gloves.' : 'Every Saturday (UTC). Win = 3 points, loss = 1. Top 3 win prizes.', 0.52, 22);
+        if (!sat) { const d = new Date(), left = ((6 - d.getUTCDay() + 7) % 7) * 86400 - (d.getUTCHours() * 3600 + d.getUTCMinutes() * 60); ln('Starts in ' + Math.floor(left / 86400) + 'd ' + Math.floor((left % 86400) / 3600) + 'h', 0.32, 28, '#10231a'); }
+        else ln('Your points today: ' + me.p + '  (' + me.m + ' matches)', 0.32, 26, '#10231a');
+        st.slice(0, 8).forEach((e, i) => {
+          const y = 0.1 - i * 0.15;
+          roundRect(g, X(-1.4), Y(y) - 22, X(1.4) - X(-1.4), 44, 14); g.fillStyle = i < 3 ? ['#fff4c2', '#eef1f5', '#f6e3d3'][i] : 'rgba(16,35,26,0.05)'; g.fill();
+          text(g, (i + 1) + '.', X(-1.3), Y(y), 24, '#10231a', 'left', 900);
+          drawBadge(g, X(-1.05), Y(y), 17, rankFromName(e.rank));
+          text(g, e.name + (e.me ? ' (you)' : ''), X(-0.9), Y(y), 24, e.me ? '#c0262d' : '#10231a', 'left', 800, X(0.9) - X(-0.9));
+          text(g, e.p + ' pts', X(1.3), Y(y), 24, '#10231a', 'right', 900);
+        });
+        if (!st.length) ln(sat ? 'No points yet: be the first!' : 'Standings show here on Saturday.', -0.3, 24, '#99a3ad');
+        break;
+      }
+      case 'cards': {
+        const t = SHOP_TYPES[this.cardSet], set = Cards.set(t), have = Cards.count(t);
+        hdr('CARD ALBUM: ' + t.toUpperCase() + '  ' + have + ' / ' + set.length + ((stats.cardSets || []).includes(t) ? '  COMPLETE!' : ''), 0.7, '#a052e6');
+        const cols = 8, cw = (X(1.55) - X(-1.55)) / cols, rows = Math.ceil(set.length / cols), ch = Math.min(110, (Y(-1.05) - Y(0.6)) / Math.max(1, rows));
+        set.forEach((c, i) => {
+          const x0 = X(-1.55) + (i % cols) * cw + 4, y0 = Y(0.6) + Math.floor(i / cols) * ch + 3, w = cw - 8, h = ch - 6, got = Cards.has(c.id);
+          roundRect(g, x0, y0, w, h, 10); g.fillStyle = got ? c.col : 'rgba(16,35,26,0.1)'; g.fill();
+          g.lineWidth = 4; g.strokeStyle = got ? rarityColor(c.id) : 'rgba(16,35,26,0.15)'; g.stroke();
+          if (got) { roundRect(g, x0 + 4, y0 + h - 30, w - 8, 26, 8); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fill(); text(g, c.name, x0 + w / 2, y0 + h - 17, 15, '#ffffff', 'center', 800, w - 12); if (stats.cards[c.id] > 1) text(g, 'x' + stats.cards[c.id], x0 + w - 8, y0 + 16, 16, '#ffffff', 'right', 900); }
+          else text(g, '?', x0 + w / 2, y0 + h / 2, 36, 'rgba(16,35,26,0.3)', 'center', 900);
+        });
+        ln('Cards drop after matches (win: 2). Doubles = 20 coins. Full set = 1000 coins.  All cards: ' + Cards.total() + ' / ' + Cards.all().length, -1.22, 19, '#556677', 'center', MID, X(1.1) - X(-1.1));
+        break;
+      }
+      case 'clan': {
+        const mine = Clans.mine();
+        hdr(mine ? 'YOUR CLAN: [' + mine + ']' : 'CLANS', 0.7, '#2d7dff');
+        ln('Same tag = same clan. Your tag shows over your head.', 0.3, 22);
+        text(g, 'CLANS THIS WEEK (ranked wins)', MID, Y(0.12), 26, '#10231a', 'center', 900);
+        const list = Clans.board().slice(0, 7);
+        list.forEach((b, i) => {
+          const y = -0.05 - i * 0.17;
+          roundRect(g, X(-1.4), Y(y) - 24, X(1.4) - X(-1.4), 48, 14); g.fillStyle = b.tag === mine ? '#d8e8ff' : i < 3 ? ['#fff4c2', '#eef1f5', '#f6e3d3'][i] : 'rgba(16,35,26,0.05)'; g.fill();
+          text(g, (i + 1) + '.  [' + b.tag + ']', X(-1.3), Y(y), 26, '#10231a', 'left', 900);
+          text(g, b.n + (b.n === 1 ? ' member' : ' members'), X(0.2), Y(y), 22, '#556677', 'center', 700);
+          text(g, b.w + ' wins', X(1.3), Y(y), 26, '#10231a', 'right', 900);
+        });
+        if (!list.length) ln('No clans yet. Make one and get your friends to join!', -0.4, 24, '#99a3ad');
+        break;
+      }
+      case 'story': {
+        const s = Story.get(), tasks = Story.tasks(), mn = MONTH_NAMES[((s.k % 12) + 12) % 12];
+        hdr(mn.toUpperCase() + ' STORY: CHAPTER ' + Math.min(5, s.ch + 1) + ' OF 5', 0.7, '#14b8c8');
+        const cur = STORY_TEXT[Math.min(4, s.ch)];
+        roundRect(g, X(-1.5), Y(0.6), X(1.5) - X(-1.5), Y(0.12) - Y(0.6), 18); g.fillStyle = 'rgba(20,184,200,0.1)'; g.fill();
+        text(g, s.ch >= 5 ? 'The story is done for this month!' : cur[0], MID, Y(0.5), 28, '#10231a', 'center', 900, W - 160);
+        wrapText(g, s.ch >= 5 ? 'Your statue stands in the Sky Garden. A new story starts next month.' : cur[1], X(-1.4), Y(0.36), X(1.4) - X(-1.4), 22, '#334455', 700, 28);
+        tasks.forEach((t, i) => {
+          const y = -0.02 - i * 0.2, done = i < s.ch, now_ = i === s.ch;
+          roundRect(g, X(-1.5), Y(y) - 26, X(1.5) - X(-1.5), 52, 14); g.fillStyle = done ? '#d8f5d0' : now_ ? '#fff4c2' : 'rgba(16,35,26,0.05)'; g.fill();
+          text(g, (done ? '✔ ' : (i + 1) + '. ') + Story.line(t), X(-1.4), Y(y), 24, done ? '#2c8a1f' : '#10231a', 'left', 800, X(0.8) - X(-1.4));
+          text(g, done ? 'done' : now_ ? (t.kind === 'keepup' ? 'best ' : '') + s.p + ' / ' + t.n : i === 2 ? 'opens the Sky Garden' : i === 4 ? 'statue + gloves' : '', X(1.4), Y(y), 22, '#556677', 'right', 800);
+        });
+        break;
+      }
+      case 'secrets': {
+        const f = Acorns.found();
+        hdr('GOLDEN ACORNS: ' + f.length + ' / 12', 0.7, '#c9952e');
+        ln(f.length >= 12 ? 'You found them all! EXPLORER badge earned.' : 'Hidden round the lobby, park, shop, pitch and Sky Garden. Touch one: +50 coins.', 0.55, 22);
+        ACORNS.forEach(([id, hint], i) => {
+          const y = 0.35 - i * 0.135, got = f.includes(id);
+          text(g, (got ? '✔ ' : '?  ') + (got ? hint : i < f.length + 3 ? 'Hint: ' + hint.toLowerCase() : '(find more acorns for a hint)'), X(-1.45), Y(y), 21, got ? '#2c8a1f' : '#556677', 'left', 700, X(1.45) - X(-1.45));
+        });
+        break;
+      }
+      case 'celebrate': {
+        hdr('GOAL CELEBRATIONS', 0.7, '#ff4fa3');
+        ln('Goes off over your head when you score. Everyone sees it.  Coins: ' + stats.coins, 0.6, 22);
+        break;
+      }
+      case 'pro': {
+        const d = (stats.pro || []);
+        hdr('COACH TIPS + PRO MOVES', 0.7, '#1d4fa8');
+        roundRect(g, X(-1.5), Y(0.62), X(1.5) - X(-1.5), Y(0.18) - Y(0.62), 18); g.fillStyle = 'rgba(45,125,255,0.1)'; g.fill();
+        text(g, 'TIP ' + (Tips.i + 1) + ' / ' + TIPS.length, MID, Y(0.53), 22, '#2d7dff', 'center', 900);
+        wrapText(g, Tips.cur(), X(-1.4), Y(0.4), X(1.4) - X(-1.4), 26, '#10231a', 800, 32);
+        text(g, 'PRO MOVES COURSE  ' + d.length + ' / ' + PRO_DRILLS.length + (stats.proDone ? '  DONE!' : ''), MID, Y(0.04), 26, '#10231a', 'center', 900);
+        PRO_DRILLS.forEach(([id, name], i) => text(g, (d.includes(id) ? '✔ ' : (i + 1) + '. ') + name, X(-1.3), Y(-0.14 - i * 0.15), 23, d.includes(id) ? '#2c8a1f' : '#334455', 'left', 800));
+        ln('Finish all 6 for 300 coins and the Pro Gloves', -1.04, 20, '#556677');
+        break;
+      }
+      case 'clips': {
+        hdr('YOUR GOAL CLIPS', 0.7, '#e8483f');
+        if (!Clips.list.length) { ln('Score a goal (a match or practice): it is saved here.', 0.1, 26, '#556677'); ln('Watch it from the side, in slow motion.', -0.1, 22, '#556677'); }
+        else ln(Clips.canRecord() ? 'Save video makes a file you can share (computer / phone)' : 'Watch in slow motion. (Save video works on a computer or phone)', -1.2, 19, '#556677');
+        break;
+      }
+      case 'room': {
+        hdr('ROOM RULES', 0.7, '#7a5af5');
+        ln('For your Bot Matches and your Create Code rooms.', 0.56, 22);
+        Object.keys(RULE_OPTS).forEach((k, i) => text(g, RULE_OPTS[k][0], X(-0.1), Y(0.5 - i * 0.3), 26, '#10231a', 'right', 900));
+        const m = Rules.mine(); ln(m ? Rules.describe(m) : 'All normal right now.', -0.98, 20, '#556677');
+        break;
+      }
+      case 'maps': {
+        hdr('CREATOR MODE: MAPS', 0.7, '#2c8a1f');
+        ln(Maps.visit ? 'You are visiting ' + Maps.visit.name + "'s map." : DESKTOP ? 'Build your own lobby with the map editor (button at the top of the screen).' : 'Players build maps with the editor on a computer. Visit their maps here!', 0.58, 21);
+        const rows = Maps.rows();
+        text(g, 'SHARED BY PLAYERS ONLINE', X(-1.45), Y(0.42), 22, '#10231a', 'left', 900);
+        rows.forEach((e, i) => text(g, e.name + "'s map  (" + e.n + ' changes)', X(-1.45), Y(0.22 - i * 0.25), 24, '#334455', 'left', 800, X(0.6) - X(-1.45)));
+        if (!rows.length) ln('Nobody is sharing a map right now.', 0.05, 22, '#99a3ad');
+        if (stats.shareMap) ln('You are sharing your map with the lobby.', -0.72, 20, '#2c8a1f');
+        break;
+      }
+    }
+  },
+  tick(dt) {
+    this.sigT += dt;
+    if (this.sigT < 1) return; this.sigT = 0;
+    if (!this.p) return;
+    const h = _hw; if (areaAt(h.x, h.z) !== 'lobby' || Math.hypot(h.x - CLUB_AT[0], h.z - CLUB_AT[1]) > 30) return;
+    this.draw();
+  }
+};
+Live.build = function () {
+  const P = this.board = infoBoard(LIVE_AT[0], LIVE_AT[1], 2.2, 2.6, 'LIVE MATCHES', '#e8483f', LIVE_AT[2]);
+  P.el.object3D.userData.edSkip = 1;
+  this.btns = [0, 1, 2, 3].map(i => button(P.el, { x: 0.68, y: 0.62 - i * 0.42, w: 0.55, h: 0.2, label: 'Watch', color: '#7a5af5', onClick: () => { const e = this.rows()[i]; if (e && !e.mine) this.watch(e); } }));
+  this.draw();
+};
+Live.draw = function () {
+  const P = this.board; if (!P) return;
+  const rows = this.rows();
+  this.btns.forEach((b, i) => { const e = rows[i]; b.show(!!e && !e.mine); if (e) b.set(Net.lobby && Net.lobby.key === e.key ? 'Here' : 'Watch', '#7a5af5', e.w ? e.w + ' watching' : '', !!Net.role); });
+  const sig = JSON.stringify(rows.map(e => [e.key, e.sc, Math.ceil(e.cl / 5), e.ph, e.n]));
+  P.redraw(sig, (g, W, H) => {
+    const X = x => KK.px(P, x), Y = y => KK.py(P, y);
+    if (!rows.length) { text(g, 'No matches right now', W / 2, Y(0.3), 30, '#99a3ad', 'center', 800); text(g, 'Matches people play online show here.', W / 2, Y(0.05), 22, '#556677', 'center', 700, W - 60); text(g, 'Tap Watch to see one from the stands', W / 2, Y(-0.15), 22, '#556677', 'center', 700, W - 60); }
+    rows.forEach((e, i) => {
+      const y = 0.62 - i * 0.42;
+      roundRect(g, X(-1.0), Y(y + 0.17), X(0.35) - X(-1.0), Y(y - 0.17) - Y(y + 0.17), 14); g.fillStyle = e.tour ? '#ffe3e0' : 'rgba(16,35,26,0.06)'; g.fill();
+      text(g, (e.mine ? '(yours) ' : '') + e.label, X(-0.95), Y(y + 0.08), 22, '#10231a', 'left', 900, X(0.3) - X(-0.95));
+      text(g, e.sc[0] + ' - ' + e.sc[1], X(-0.95), Y(y - 0.08), 30, '#10231a', 'left', 900);
+      text(g, (e.ph === 'play' ? fmtClock(e.cl) : e.ph === 'ended' ? 'full time' : e.ph || '') + '  ' + e.n + '/6', X(0.3), Y(y - 0.08), 20, '#556677', 'right', 700);
+    });
+    text(g, 'Watching: Y menu > TV camera for more views', W / 2, H - 40, 20, '#556677', 'center', 700, W - 40);
+  });
+};
+
+// ======================= hooks into the game =======================
+const V29 = {
+  build() {
+    Placement.init();
+    Clips.init();
+    Garden.build();
+    Acorns.build();
+    Club.build();
+    Live.build();
+    Ceremony.fw = [0, 1, 2].map(() => { const p = makeBurst(90, 0.5); World.groups.lobby.add(p); p.userData.gsDyn = 1; return p; });
+    if (Maps.visit) KK.later(() => toast("Visiting " + Maps.visit.name + "'s map. Y menu > Back to my lobby", '#2c8a1f', 6), 4000);
+  },
+  menuItems(items) {
+    items.unshift(['Club board: streak, cards, clans...', '#e0a800', () => Club.goTo()]);
+    if (MS.watching) items.splice(1, 0, ['TV camera: ' + SpecCam.name(), '#7a5af5', () => SpecCam.next()]);
+    if (Maps.visit) items.splice(1, 0, ['Back to my lobby (leave map)', '#2c8a1f', () => Maps.home()]);
+  },
+  tick(dt, area) {
+    const h = _hw;
+    Garden.tick(dt, area, h); Acorns.tick(dt, h); Live.tick(dt); SpecCam.tick(dt); Clips.tick(dt); Rematch.tick(); Ceremony.tick(dt, area);
+    X.tick(dt); Maps.tick(dt); Club.tick(dt); Tips.tick(dt);
+    if (Rules.cur && MS.mode !== 'online') Rules.apply(null);
+    if ((this.lT = (this.lT || 0) + dt) > 1) { this.lT = 0; if (area === 'lobby') Live.draw(); }
+  },
+  slow() { Community.check(); Tour.slow(); Story.slow(); Placement.tick(); try { Ceremony.snapshot(); } catch (e) {} if (Ceremony.active() && (this.sT = (this.sT || 0) + 1) % 10 === 1) showBoard(); }
+};
+{
+  const _tick = V23.tick, _slow = V23.slow;
+  V23.tick = function (dt, area) { _tick.call(this, dt, area); try { V29.tick(dt, area); } catch (e) { if (!V29.err) { V29.err = 1; console.warn('v29 tick', e); } } };
+  V23.slow = function () { _slow.call(this); try { V29.slow(); } catch (e) { console.warn('v29 slow', e); } };
+  // the match: rules from the host, rematch votes, what happens after a match
+  const _apply = Match.applyState;
+  Match.applyState = function (m, fromHost) { _apply.call(this, m, fromHost); MS.rm = Array.isArray(m.rm) ? m.rm : null; Rules.apply(m.ru || null); if (Rematch.panel) Rematch.draw(); };
+  const _event = Match.onEvent;
+  Match.onEvent = function (m) {
+    if (m.e === 'goal' && m.by === this.myId && !m.own && !MS.watching) { Clips.want = m; Celebs.mine(); if (Net.lobby && Net.lobby.tour) {} }
+    if (m.e === 'rematch') { toast('REMATCH! Same teams', '#ff8c1a', 3); stats.rematches = (stats.rematches || 0) + 1; saveProfile(); Rematch.hide(); }
+    return _event.call(this, m);
+  };
+  const _end = Match.onEnd;
+  Match.onEnd = function (m) {
+    const team = MS.myTeam, played = !!(m.winner && team) && !MS.watching, won = played && m.winner === team, lobby = Net.lobby;
+    _end.call(this, m);
+    if (!MS.watching && team) KK.later(() => Rematch.show(), 2500);
+    if (!played) return;
+    try {
+      if (m.ranked && won) Ceremony.add();
+      Cards.drop(won ? 2 : 1, won ? 'win' : 'match');
+      Buddy.check();
+      if (lobby && lobby.tour) Tour.result(won);
+    } catch (e) { console.warn(e); }
+  };
+  // host side
+  const _start = Room.start;
+  Room.start = function (lobby) { this.ru = Rules.forLobby(lobby); this.rmVotes = new Set(); this.keepTeams = false; return _start.call(this, lobby); };
+  const _msg = Room.stateMsg;
+  Room.stateMsg = function () { const m = _msg.call(this); if (this.ru) m.ru = this.ru; if (this.phase === 'ended') m.rm = [(this.rmVotes || new Set()).size, Rematch.humans()]; return m; };
+  const _finish = Room.finish;
+  Room.finish = function (w, r) { this.rmVotes = new Set(); return _finish.call(this, w, r); };
+  const _assign = Room.assignTeams;
+  Room.assignTeams = function () { if (this.keepTeams) { this.keepTeams = false; this.rmVotes = new Set(); this.players.forEach(p => { p.goals = 0; }); this.sendRoster(); return; } return _assign.call(this); };
+  // the shared lobby passes the new messages on
+  const _phd = Plaza.onHostData;
+  Plaza.onHostData = function (m) { if (m && m.t === 'x') { this.lastHostMsg = now(); return X.on(m); } return _phd.call(this, m); };
+}
 
 // VR only: the block screen goes away only if this device can run VR
 window.addEventListener('DOMContentLoaded', () => {
