@@ -5235,6 +5235,7 @@ function drawWeekly() {
 // ---------------- info corner: the empty corner across the shop path from the statue ----------------
 // News (what's new), who is online, the controls and how ranks work, on boards in an arc facing the plaza.
 const NEWS = [
+  ['v26.2', 'Fixed: you can see other players again (lobby and matches)'],
   ['v26.1', 'Gloves fit on every player\'s hands again'],
   ['v26', 'Smoother lobby: things behind you or far away aren\'t drawn'],
   ['v25.1', 'This month\'s holiday pack is on show in the middle of the shop'],
@@ -7755,7 +7756,7 @@ const Match = {
   },
   onPoses(list) {
     list.forEach(row => {
-      if (!Array.isArray(row) || (row.length !== 14 && row.length !== 22)) return;
+      if (!Array.isArray(row) || (row.length !== 14 && row.length !== 22 && row.length !== 32)) return;
       const a = this.avatars.get(row[0]);
       if (a && row.every(Number.isFinite)) { a.setPose(row.slice(1)); a.root.visible = true; }
     });
@@ -8387,7 +8388,7 @@ const Plaza = {
   },
   onPoses(list) {
     list.forEach(row => {
-      if (!Array.isArray(row) || (row.length !== 14 && row.length !== 22) || !row.every(Number.isFinite)) return;
+      if (!Array.isArray(row) || (row.length !== 14 && row.length !== 22 && row.length !== 32) || !row.every(Number.isFinite)) return;
       const a = this.avatars.get(row[0]);
       if (!a) return;
       a.setPose(row.slice(1));
