@@ -1,0 +1,1 @@
+A-Frame (aframe.io) and PeerJS (peerjs.com) are included under the MIT License.
